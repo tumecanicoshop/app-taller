@@ -167,10 +167,11 @@
 
       <!-- Derecha: Indicador guardado + Nube Supabase + Respaldo JSON + Nueva OS -->
       <div class="flex items-center gap-2 sm:gap-2.5">
-        <div id="saveStatusBadge" class="hidden md:flex items-center gap-1.5 text-xs bg-white/10 text-emerald-300 px-3 py-1.5 rounded-full font-medium">
+        <button id="saveStatusBadge" type="button" title="Estado de guardado y sincronización en la nube"
+          class="hidden md:flex items-center gap-1.5 text-xs bg-white/10 text-emerald-300 px-3 py-1.5 rounded-full font-medium transition">
           <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span>Guardado automático</span>
-        </div>
+        </button>
 
         <button id="btnCloudSyncNow" type="button" title="Traer últimos cambios desde la nube"
           class="hidden items-center justify-center p-2 rounded-xl bg-white/10 hover:bg-white/20 text-emerald-300 transition">
@@ -392,6 +393,54 @@
           <p class="text-slate-500">Pega tus 2 llaves de Supabase para activar la memoria permanente.</p>
         </div>
 
+        <!-- Asistente de diagnóstico cuando ocurre un error en la tabla o permisos de Supabase -->
+        <div id="cloudDiagHelperBox" class="hidden rounded-xl p-3.5 bg-amber-50 border border-amber-300 text-xs space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div id="cloudDiagTitle" class="font-display font-bold text-amber-900">Detalle de conexión</div>
+              <p id="cloudDiagDesc" class="text-amber-800 mt-0.5 leading-relaxed"></p>
+            </div>
+          </div>
+          <div id="cloudDiagRaw" class="px-2.5 py-1.5 rounded-lg bg-white/80 border border-amber-200 font-mono text-[11px] text-slate-700 break-all"></div>
+          <div id="cloudDiagSqlSection" class="hidden space-y-2 pt-1 border-t border-amber-200">
+            <p class="text-[11px] font-semibold text-amber-900">
+              1. Copia este bloque SQL y ejecútalo en el <strong>SQL Editor</strong> de tu proyecto Supabase:
+            </p>
+            <pre id="cloudRepairSqlCode" class="p-2.5 rounded-lg bg-[#13294B] text-emerald-300 font-mono text-[10.5px] overflow-x-auto leading-relaxed select-all">create table if not exists public.ordenes_servicio (
+  id text primary key,
+  order_number text not null,
+  plate text,
+  client_name text,
+  status text,
+  data jsonb not null,
+  updated_at timestamptz default now()
+);
+
+grant usage on schema public to anon, authenticated;
+grant all on table public.ordenes_servicio to authenticated;
+
+alter table public.ordenes_servicio enable row level security;
+
+drop policy if exists "Solo taller autenticado puede gestionar ordenes" on public.ordenes_servicio;
+create policy "Solo taller autenticado puede gestionar ordenes"
+on public.ordenes_servicio
+for all
+to authenticated
+using (true)
+with check (true);</pre>
+            <div class="flex flex-wrap gap-2">
+              <button id="btnCopyRepairSql" type="button"
+                class="px-3 py-2 rounded-lg bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-[11px] shadow-xs transition">
+                📋 Copiar SQL para Supabase
+              </button>
+              <a id="linkOpenSupabaseSql" href="https://supabase.com/dashboard" target="_blank" rel="noopener"
+                class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-[#13294B] border border-amber-300 font-display font-bold text-[11px] transition">
+                Abrir SQL Editor en Supabase ↗
+              </a>
+            </div>
+          </div>
+        </div>
+
         <!-- Acciones rápidas cuando ya hay sesión activa -->
         <div id="cloudConnectedActions" class="hidden space-y-2.5">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -597,7 +646,8 @@
           connected: false,
           user: null,
           syncing: false,
-          offlineBypass: false
+          offlineBypass: false,
+          lastError: null
         }
       };
 
@@ -1095,30 +1145,54 @@
       function updateSaveBadge(text, ok) {
         const badge = document.getElementById('saveStatusBadge');
         if (!badge) return;
-        badge.innerHTML = `
-          <span class="w-2 h-2 rounded-full ${ok ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
-          <span>${escapeHTML(text)}</span>
-        `;
+        if (ok) {
+          badge.className = 'hidden md:flex items-center gap-1.5 text-xs bg-white/10 text-emerald-300 px-3 py-1.5 rounded-full font-medium transition';
+          badge.innerHTML = `
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span>${escapeHTML(text)}</span>
+          `;
+        } else {
+          badge.className = 'flex items-center gap-1.5 text-xs bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 px-3 py-1.5 rounded-full font-semibold cursor-pointer transition';
+          badge.innerHTML = `
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span>${escapeHTML(text)}</span>
+            ${state.cloud.lastError ? '<span class="underline ml-1 text-[11px]">Ver solución</span>' : ''}
+          `;
+        }
       }
 
       /* =========================================================================
          6. INTEGRACIÓN CON SUPABASE (AUTH, BASE DE DATOS Y STORAGE DE FOTOS)
          ========================================================================= */
+      function sanitizeSupabaseUrl(rawUrl) {
+        return String(rawUrl || '')
+          .trim()
+          .replace(/\/rest\/v1\/?$/i, '')
+          .replace(/\/+$/, '');
+      }
+
+      function sanitizeSupabaseKey(rawKey) {
+        return String(rawKey || '').replace(/\s+/g, '');
+      }
+
       function getStoredSupabaseConfig() {
         try {
           const raw = localStorage.getItem(SUPABASE_CFG_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && parsed.url && parsed.anonKey) {
-              return { url: parsed.url.trim(), anonKey: parsed.anonKey.trim() };
+              return {
+                url: sanitizeSupabaseUrl(parsed.url),
+                anonKey: sanitizeSupabaseKey(parsed.anonKey)
+              };
             }
           }
         } catch (_) {}
 
         if (DEFAULT_SUPABASE_CONFIG.url && DEFAULT_SUPABASE_CONFIG.anonKey) {
           return {
-            url: DEFAULT_SUPABASE_CONFIG.url.trim(),
-            anonKey: DEFAULT_SUPABASE_CONFIG.anonKey.trim()
+            url: sanitizeSupabaseUrl(DEFAULT_SUPABASE_CONFIG.url),
+            anonKey: sanitizeSupabaseKey(DEFAULT_SUPABASE_CONFIG.anonKey)
           };
         }
         return null;
@@ -1129,8 +1203,8 @@
           const hash = window.location.hash || '';
           if (!hash.includes('sb_url=') || !hash.includes('sb_key=')) return false;
           const params = new URLSearchParams(hash.replace(/^#/, ''));
-          const url = (params.get('sb_url') || '').trim();
-          const anonKey = (params.get('sb_key') || '').trim();
+          const url = sanitizeSupabaseUrl(params.get('sb_url') || '');
+          const anonKey = sanitizeSupabaseKey(params.get('sb_key') || '');
           if (url && anonKey && /^https?:\/\//i.test(url)) {
             localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify({ url, anonKey }));
             if (window.history && window.history.replaceState) {
@@ -1145,17 +1219,58 @@
       }
 
       function saveSupabaseConfig(url, anonKey) {
-        const cleanUrl = String(url || '').trim().replace(/\/+$/, '');
-        const cleanKey = String(anonKey || '').trim();
+        const cleanUrl = sanitizeSupabaseUrl(url);
+        const cleanKey = sanitizeSupabaseKey(anonKey);
         localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify({ url: cleanUrl, anonKey: cleanKey }));
       }
 
       function clearSupabaseConfig() {
         localStorage.removeItem(SUPABASE_CFG_KEY);
         supabaseClient = null;
-        state.cloud = { configured: false, connected: false, user: null, syncing: false, offlineBypass: false };
+        state.cloud = { configured: false, connected: false, user: null, syncing: false, offlineBypass: false, lastError: null };
         hideAuthOverlay();
         updateCloudUI();
+      }
+
+      function classifySupabaseError(err) {
+        const code = String(err?.code || err?.status || '');
+        const msg = String(err?.message || err?.error_description || err || 'Error desconocido');
+        const combined = `${code} ${msg}`;
+
+        if (/does not exist|PGRST205|42P01|schema cache|Could not find the table/i.test(combined)) {
+          return {
+            code,
+            msg,
+            title: "Falta crear la tabla 'ordenes_servicio' en Supabase",
+            explanation: 'Tu usuario y llaves sí conectaron, pero aún no se ha creado el archivador de órdenes en tu base de datos (Paso 2). Ejecuta el SQL de abajo y luego pulsa "Sincronizar desde la nube".',
+            showSqlHelper: true
+          };
+        }
+        if (/42501|row-level security|permission denied|violates row-level/i.test(combined)) {
+          return {
+            code,
+            msg,
+            title: 'Faltan permisos de acceso (RLS) en Supabase',
+            explanation: 'La tabla existe, pero Supabase bloqueó la lectura/escritura por políticas de seguridad. Ejecuta el SQL de reparación de abajo y vuelve a sincronizar.',
+            showSqlHelper: true
+          };
+        }
+        if (/JWT|PGRST301|Invalid API key|401|403/i.test(combined)) {
+          return {
+            code,
+            msg,
+            title: 'Sesión vencida o llave pública incompleta',
+            explanation: 'Cierra sesión y vuelve a ingresar, o verifica que copiaste completa la llave pública (anon / publishable) en "Editar llaves de conexión".',
+            showSqlHelper: false
+          };
+        }
+        return {
+          code,
+          msg,
+          title: 'Sin respuesta de la base de datos Supabase',
+          explanation: 'Verifica tu conexión a internet o entra a supabase.com por si tu proyecto entró en pausa tras 7 días sin uso (pulsa "Restore project").',
+          showSqlHelper: false
+        };
       }
 
       function setCloudSyncSpinner(active) {
@@ -1169,23 +1284,60 @@
         const label = document.getElementById('cloudBtnLabel');
         const syncBtn = document.getElementById('btnCloudSyncNow');
         const statusBox = document.getElementById('cloudModalStatusBox');
+        const diagBox = document.getElementById('cloudDiagHelperBox');
+        const diagTitle = document.getElementById('cloudDiagTitle');
+        const diagDesc = document.getElementById('cloudDiagDesc');
+        const diagRaw = document.getElementById('cloudDiagRaw');
+        const diagSqlSec = document.getElementById('cloudDiagSqlSection');
+        const sqlLink = document.getElementById('linkOpenSupabaseSql');
         const connectedActions = document.getElementById('cloudConnectedActions');
         const keysForm = document.getElementById('cloudKeysForm');
         const clearBtn = document.getElementById('btnClearCloudKeys');
 
+        if (diagBox) {
+          if (state.cloud.lastError) {
+            diagBox.classList.remove('hidden');
+            if (diagTitle) diagTitle.textContent = '⚠️ ' + state.cloud.lastError.title;
+            if (diagDesc) diagDesc.textContent = state.cloud.lastError.explanation;
+            if (diagRaw) {
+              diagRaw.textContent = `Detalle técnico: ${state.cloud.lastError.code ? '[' + state.cloud.lastError.code + '] ' : ''}${state.cloud.lastError.msg}`;
+            }
+            if (diagSqlSec) {
+              diagSqlSec.classList.toggle('hidden', !state.cloud.lastError.showSqlHelper);
+            }
+            if (sqlLink) {
+              const cfg = getStoredSupabaseConfig();
+              const match = cfg?.url?.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i);
+              sqlLink.href = match
+                ? `https://supabase.com/dashboard/project/${match[1]}/sql/new`
+                : 'https://supabase.com/dashboard';
+            }
+          } else {
+            diagBox.classList.add('hidden');
+          }
+        }
+
         if (state.cloud.connected && state.cloud.user) {
-          if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-          if (label) label.textContent = 'Nube Activa';
+          if (dot) dot.className = `w-2 h-2 rounded-full ${state.cloud.lastError ? 'bg-amber-400' : 'bg-emerald-400'}`;
+          if (label) label.textContent = state.cloud.lastError ? 'Revisar Nube' : 'Nube Activa';
           if (syncBtn) {
             syncBtn.classList.remove('hidden');
             syncBtn.classList.add('inline-flex');
           }
           if (statusBox) {
-            statusBox.className = 'rounded-xl p-3.5 bg-emerald-50 border border-emerald-200 text-xs space-y-1';
-            statusBox.innerHTML = `
-              <div class="font-display font-bold text-emerald-800">☁️ Conectado a Supabase</div>
-              <p class="text-emerald-700">Sesión iniciada como <strong>${escapeHTML(state.cloud.user.email || 'Usuario del taller')}</strong>. Todos los cambios y fotos se guardan en la nube.</p>
-            `;
+            if (state.cloud.lastError) {
+              statusBox.className = 'rounded-xl p-3.5 bg-amber-50/70 border border-amber-200 text-xs space-y-1';
+              statusBox.innerHTML = `
+                <div class="font-display font-bold text-amber-900">Sesión iniciada (${escapeHTML(state.cloud.user.email || 'Taller')}) · Pendiente sincronizar</div>
+                <p class="text-amber-800">Sigue el paso indicado abajo para habilitar la tabla en Supabase.</p>
+              `;
+            } else {
+              statusBox.className = 'rounded-xl p-3.5 bg-emerald-50 border border-emerald-200 text-xs space-y-1';
+              statusBox.innerHTML = `
+                <div class="font-display font-bold text-emerald-800">☁️ Conectado a Supabase</div>
+                <p class="text-emerald-700">Sesión iniciada como <strong>${escapeHTML(state.cloud.user.email || 'Usuario del taller')}</strong>. Todos los cambios y fotos se guardan en la nube.</p>
+              `;
+            }
           }
           if (connectedActions) connectedActions.classList.remove('hidden');
           if (keysForm) keysForm.classList.add('hidden');
@@ -1292,18 +1444,123 @@
             data: order,
             updated_at: new Date().toISOString()
           };
-          const { error } = await supabaseClient
+          let { error } = await supabaseClient
             .from(SUPABASE_TABLE)
             .upsert(payload, { onConflict: 'id' });
 
+          if (error && /JWT|PGRST301/i.test(`${error.code || ''} ${error.message || ''}`)) {
+            await supabaseClient.auth.refreshSession();
+            const retry = await supabaseClient.from(SUPABASE_TABLE).upsert(payload, { onConflict: 'id' });
+            error = retry.error;
+          }
+
           if (error) throw error;
+          state.cloud.lastError = null;
+          updateCloudUI();
           updateSaveBadge('☁️ Guardado en la nube · ' + nowTimeHHMM(), true);
           if (!silent) showToast(`Orden ${order.orderNumber} sincronizada en la nube.`, 'success');
           return true;
         } catch (err) {
           console.error('Error sincronizando orden con Supabase:', err);
-          updateSaveBadge('Error de nube (guardado local)', false);
-          if (!silent) showToast('No se pudo guardar en la nube. Verifica conexión o que la tabla ordenes_servicio exista.', 'warning');
+          state.cloud.lastError = classifySupabaseError(err);
+          updateCloudUI();
+          updateSaveBadge('Error de conexión nube', false);
+          if (!silent) showToast(state.cloud.lastError.title, 'warning');
+          return false;
+        } finally {
+          setCloudSyncSpinner(false);
+        }
+      }
+
+      async function pushAllLocalOrdersToCloud(showMessage = true) {
+        if (!state.cloud.connected || !supabaseClient || !state.orders.length) return false;
+        setCloudSyncSpinner(true);
+        try {
+          const rows = state.orders.map(order => ({
+            id: order.id,
+            order_number: order.orderNumber || 'OT-SIN-NUM',
+            plate: (order.vehicle?.plate || '').toUpperCase(),
+            client_name: order.client?.name || '',
+            status: order.status || 'En Diagnóstico',
+            data: order,
+            updated_at: new Date().toISOString()
+          }));
+          let { error } = await supabaseClient
+            .from(SUPABASE_TABLE)
+            .upsert(rows, { onConflict: 'id' });
+
+          if (error && /JWT|PGRST301/i.test(`${error.code || ''} ${error.message || ''}`)) {
+            await supabaseClient.auth.refreshSession();
+            const retry = await supabaseClient.from(SUPABASE_TABLE).upsert(rows, { onConflict: 'id' });
+            error = retry.error;
+          }
+
+          if (error) throw error;
+          state.cloud.lastError = null;
+          updateCloudUI();
+          updateSaveBadge('☁️ Guardado en la nube · ' + nowTimeHHMM(), true);
+          if (showMessage) showToast(`Se subieron ${rows.length} orden(es) a tu base de datos Supabase.`, 'success');
+          return true;
+        } catch (err) {
+          console.error('Error subiendo órdenes locales:', err);
+          state.cloud.lastError = classifySupabaseError(err);
+          updateCloudUI();
+          updateSaveBadge('Error de conexión nube', false);
+          if (showMessage) showToast(state.cloud.lastError.title, 'danger');
+          return false;
+        } finally {
+          setCloudSyncSpinner(false);
+        }
+      }
+
+      async function fetchOrdersFromCloud(showFeedback = false) {
+        if (!state.cloud.connected || !supabaseClient) return false;
+        setCloudSyncSpinner(true);
+        try {
+          let { data, error } = await supabaseClient
+            .from(SUPABASE_TABLE)
+            .select('id, data, updated_at')
+            .order('updated_at', { ascending: false });
+
+          if (error && /JWT|PGRST301/i.test(`${error.code || ''} ${error.message || ''}`)) {
+            await supabaseClient.auth.refreshSession();
+            const retry = await supabaseClient
+              .from(SUPABASE_TABLE)
+              .select('id, data, updated_at')
+              .order('updated_at', { ascending: false });
+            data = retry.data;
+            error = retry.error;
+          }
+
+          if (error) throw error;
+
+          state.cloud.lastError = null;
+          updateCloudUI();
+
+          if (Array.isArray(data) && data.length > 0) {
+            state.orders = data.map(row => normalizeLoadedOrder(row.data || { id: row.id }));
+            if (!state.orders.some(o => o.id === state.activeOrderId)) {
+              state.activeOrderId = state.orders[0].id;
+            }
+            saveToStorageImmediate(true);
+            renderAll();
+            updateSaveBadge('☁️ Sincronizado · ' + nowTimeHHMM(), true);
+            if (showFeedback) showToast(`Sincronizadas ${state.orders.length} orden(es) desde Supabase.`, 'success');
+          } else {
+            if (state.orders.length > 0) {
+              const pushed = await pushAllLocalOrdersToCloud(false);
+              if (pushed && showFeedback) {
+                showToast('Base de datos inicializada con tus órdenes actuales.', 'success');
+              }
+            }
+          }
+          return true;
+        } catch (err) {
+          console.error('Error cargando órdenes desde Supabase:', err);
+          state.cloud.lastError = classifySupabaseError(err);
+          updateCloudUI();
+          updateSaveBadge('Error de conexión nube', false);
+          showToast(`${state.cloud.lastError.title}. Toca "Error de conexión nube" arriba para ver la solución.`, 'warning');
           return false;
         } finally {
           setCloudSyncSpinner(false);
@@ -1444,7 +1701,7 @@
       async function initSupabaseConnection(openLoginIfNeeded = true) {
         const cfg = getStoredSupabaseConfig();
         if (!cfg || typeof window.supabase === 'undefined') {
-          state.cloud = { configured: false, connected: false, user: null, syncing: false, offlineBypass: false };
+          state.cloud = { configured: false, connected: false, user: null, syncing: false, offlineBypass: false, lastError: null };
           updateCloudUI();
           return;
         }
@@ -1459,8 +1716,24 @@
           if (error) throw error;
 
           if (data?.session?.user) {
+            let activeUser = data.session.user;
+            const { data: userCheck, error: userErr } = await supabaseClient.auth.getUser();
+            if (userErr) {
+              const { data: refData, error: refErr } = await supabaseClient.auth.refreshSession();
+              if (refErr || !refData?.session?.user) {
+                state.cloud.connected = false;
+                state.cloud.user = null;
+                updateCloudUI();
+                if (openLoginIfNeeded && !state.cloud.offlineBypass) showAuthOverlay();
+                return;
+              }
+              activeUser = refData.session.user;
+            } else if (userCheck?.user) {
+              activeUser = userCheck.user;
+            }
+
             state.cloud.connected = true;
-            state.cloud.user = data.session.user;
+            state.cloud.user = activeUser;
             state.cloud.offlineBypass = false;
             hideAuthOverlay();
             updateCloudUI();
@@ -1917,8 +2190,294 @@
       /* =========================================================================
          10. PESTAÑA 1: ORDEN DE SERVICIO (PANTALLA PRINCIPAL)
          ========================================================================= */
+      function normalizeLookupKey(val) {
+        return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      }
+
+      function getHistoricalOrdersSorted(currentOrderId) {
+        return state.orders
+          .map((ord, idx) => ({ ord, idx }))
+          .filter(({ ord }) => ord.id !== currentOrderId)
+          .sort((a, b) => {
+            const dA = String(a.ord.dateIn || '');
+            const dB = String(b.ord.dateIn || '');
+            if (dA !== dB) return dB.localeCompare(dA);
+            return a.idx - b.idx;
+          })
+          .map(({ ord }) => ord);
+      }
+
+      function buildHistoricalDatalists(currentOrderId) {
+        const sorted = getHistoricalOrdersSorted(currentOrderId);
+        const seenPlates = new Set();
+        const seenDocs = new Set();
+        const plateOptions = [];
+        const docOptions = [];
+
+        sorted.forEach(ord => {
+          const rawPlate = (ord.vehicle?.plate || '').trim().toUpperCase();
+          const normPlate = normalizeLookupKey(rawPlate);
+          if (normPlate.length >= 4 && !seenPlates.has(normPlate)) {
+            seenPlates.add(normPlate);
+            const label = [ord.client?.name, ord.vehicle?.brandLine].filter(Boolean).join(' · ');
+            plateOptions.push(`<option value="${escapeHTML(rawPlate)}">${escapeHTML(label)}</option>`);
+          }
+
+          const rawDoc = (ord.client?.docId || '').trim();
+          const normDoc = normalizeLookupKey(rawDoc);
+          if (normDoc.length >= 4 && !seenDocs.has(normDoc)) {
+            seenDocs.add(normDoc);
+            const label = [ord.client?.name, ord.vehicle?.plate].filter(Boolean).join(' · ');
+            docOptions.push(`<option value="${escapeHTML(rawDoc)}">${escapeHTML(label)}</option>`);
+          }
+        });
+
+        return {
+          platesHTML: plateOptions.join(''),
+          docsHTML: docOptions.join('')
+        };
+      }
+
+      function findPreviousCustomerMatch(currentOrder, criteria) {
+        const norm = normalizeLookupKey(criteria.value);
+        if (norm.length < 5) return null;
+
+        const sorted = getHistoricalOrdersSorted(currentOrder.id);
+
+        if (criteria.type === 'plate') {
+          const found = sorted.find(o =>
+            normalizeLookupKey(o.vehicle?.plate) === norm &&
+            Boolean((o.client?.name || '').trim() || (o.vehicle?.brandLine || '').trim())
+          );
+          if (!found) return null;
+          return {
+            matchType: 'plate',
+            key: 'plate:' + norm,
+            sourceOrder: found,
+            vehicles: found.vehicle ? [{ ...found.vehicle }] : []
+          };
+        }
+
+        if (criteria.type === 'docId') {
+          const matchingOrders = sorted.filter(o =>
+            normalizeLookupKey(o.client?.docId) === norm &&
+            Boolean((o.client?.name || '').trim() || (o.client?.phone || '').trim())
+          );
+          if (!matchingOrders.length) return null;
+
+          const seenVehPlates = new Set();
+          const vehicles = [];
+          matchingOrders.forEach(o => {
+            const pNorm = normalizeLookupKey(o.vehicle?.plate);
+            const key = pNorm || (o.vehicle?.brandLine || '').trim().toUpperCase();
+            if (key && !seenVehPlates.has(key)) {
+              seenVehPlates.add(key);
+              vehicles.push({ ...o.vehicle });
+            }
+          });
+
+          return {
+            matchType: 'docId',
+            key: 'doc:' + norm,
+            sourceOrder: matchingOrders[0],
+            vehicles
+          };
+        }
+
+        return null;
+      }
+
+      function renderRepeatCustomerBanner(mount, order, match, prevSnapshot, pendingConfirmation = false) {
+        const banner = mount.querySelector('#repeatCustomerBanner');
+        if (!banner) return;
+
+        if (!match) {
+          banner.classList.add('hidden');
+          banner.innerHTML = '';
+          return;
+        }
+
+        const src = match.sourceOrder;
+        const clientLabel = src.client?.name || 'Cliente registrado';
+        const plateLabel = (src.vehicle?.plate || '').toUpperCase();
+        const vehLabel = [plateLabel, src.vehicle?.brandLine].filter(Boolean).join(' · ');
+
+        if (pendingConfirmation) {
+          banner.className = 'rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs';
+          banner.innerHTML = `
+            <div class="flex items-start sm:items-center gap-2.5">
+              <span class="px-2 py-0.5 rounded-full bg-amber-500 text-white font-display font-extrabold text-[10px] shrink-0">RECOMPRA DETECTADA</span>
+              <span class="text-amber-950">
+                Encontramos un registro previo de <strong>${escapeHTML(clientLabel)}</strong>${vehLabel ? ` (${escapeHTML(vehLabel)})` : ''} en <strong>${escapeHTML(src.orderNumber)}</strong>.
+              </span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" id="btnConfirmApplyRepeat"
+                class="px-3 py-1.5 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white font-display font-bold text-[11px] transition">
+                Cargar datos del cliente
+              </button>
+              <button type="button" id="btnDismissRepeatBanner"
+                class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold text-[11px] transition">
+                Ignorar
+              </button>
+            </div>
+          `;
+          banner.classList.remove('hidden');
+
+          banner.querySelector('#btnConfirmApplyRepeat')?.addEventListener('click', () => {
+            applyCustomerMatchToOrder(mount, order, match, { includeVehicle: true, forceOverwrite: true });
+          });
+          banner.querySelector('#btnDismissRepeatBanner')?.addEventListener('click', () => {
+            banner.classList.add('hidden');
+          });
+          return;
+        }
+
+        const extraVehiclesHTML = (match.matchType === 'docId' && match.vehicles.length > 1)
+          ? `
+            <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+              <span class="text-[11px] font-semibold text-slate-600">Vehículos del cliente:</span>
+              ${match.vehicles.map((v, vIdx) => {
+                const isCurrent = normalizeLookupKey(v.plate) === normalizeLookupKey(order.vehicle.plate);
+                return `
+                  <button type="button" data-pick-repeat-veh="${vIdx}"
+                    class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold border transition ${
+                      isCurrent
+                        ? 'bg-[#13294B] text-white border-[#13294B]'
+                        : 'bg-white hover:bg-pink-50 text-[#13294B] border-slate-300'
+                    }">
+                    ${escapeHTML((v.plate || 'Sin placa').toUpperCase())}${v.brandLine ? ' · ' + escapeHTML(v.brandLine) : ''}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `
+          : '';
+
+        banner.className = 'rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs';
+        banner.innerHTML = `
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white font-display font-extrabold text-[10px]">CLIENTE RECURRENTE</span>
+              <span class="text-emerald-950 font-medium">
+                Datos de <strong>${escapeHTML(clientLabel)}</strong> cargados automáticamente desde <strong>${escapeHTML(src.orderNumber)}</strong> (${formatDateES(src.dateIn)}).
+              </span>
+            </div>
+            ${extraVehiclesHTML}
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            ${prevSnapshot ? `
+              <button type="button" id="btnUndoRepeatFill"
+                class="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-[#EB3C7D] border border-pink-200 font-display font-bold text-[11px] transition">
+                Deshacer
+              </button>
+            ` : ''}
+            <button type="button" id="btnCloseRepeatBanner" title="Cerrar aviso"
+              class="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-100 transition">
+              ✕
+            </button>
+          </div>
+        `;
+        banner.classList.remove('hidden');
+
+        banner.querySelectorAll('[data-pick-repeat-veh]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const vIdx = parseInt(btn.getAttribute('data-pick-repeat-veh'), 10);
+            const chosenVeh = match.vehicles[vIdx];
+            if (chosenVeh) {
+              applyCustomerMatchToOrder(mount, order, match, {
+                includeVehicle: true,
+                vehicleOverride: chosenVeh,
+                forceOverwrite: true,
+                keepSnapshot: prevSnapshot
+              });
+            }
+          });
+        });
+
+        banner.querySelector('#btnUndoRepeatFill')?.addEventListener('click', () => {
+          if (!prevSnapshot) return;
+          order.client = { ...prevSnapshot.client };
+          order.vehicle = { ...prevSnapshot.vehicle };
+          syncOrderInputsInMount(mount, order);
+          scheduleSave();
+          updateLiveHeaderAndSidebar(order);
+          banner.classList.add('hidden');
+          showToast('Se restauraron los datos anteriores.', 'info');
+        });
+
+        banner.querySelector('#btnCloseRepeatBanner')?.addEventListener('click', () => {
+          banner.classList.add('hidden');
+        });
+      }
+
+      function syncOrderInputsInMount(mount, order) {
+        mount.querySelectorAll('[data-client-field]').forEach(el => {
+          const key = el.getAttribute('data-client-field');
+          el.value = order.client[key] || '';
+        });
+        mount.querySelectorAll('[data-vehicle-field]').forEach(el => {
+          const key = el.getAttribute('data-vehicle-field');
+          el.value = order.vehicle[key] || '';
+        });
+      }
+
+      function applyCustomerMatchToOrder(mount, order, match, options = {}) {
+        const prevSnapshot = options.keepSnapshot || {
+          client: { ...order.client },
+          vehicle: { ...order.vehicle }
+        };
+
+        const srcClient = match.sourceOrder.client || {};
+        ['name', 'docId', 'phone', 'email', 'address'].forEach(field => {
+          if (srcClient[field]) {
+            order.client[field] = srcClient[field];
+          }
+        });
+
+        if (options.includeVehicle && match.vehicles.length > 0) {
+          const veh = options.vehicleOverride || match.vehicles[0];
+          const canFillVehicle =
+            options.forceOverwrite ||
+            match.matchType === 'plate' ||
+            !(order.vehicle.plate || '').trim();
+
+          if (canFillVehicle && veh) {
+            if (veh.plate) order.vehicle.plate = veh.plate.toUpperCase();
+            if (veh.brandLine) order.vehicle.brandLine = veh.brandLine;
+            if (veh.year) order.vehicle.year = veh.year;
+            if (veh.fuelTrans) order.vehicle.fuelTrans = veh.fuelTrans;
+          }
+        }
+
+        order._lastAppliedLookupKey = match.key;
+        syncOrderInputsInMount(mount, order);
+        scheduleSave();
+        updateLiveHeaderAndSidebar(order);
+        renderRepeatCustomerBanner(mount, order, match, prevSnapshot, false);
+        showToast(`Cliente recurrente cargado: ${order.client.name || 'Datos actualizados'}`, 'success');
+      }
+
+      function evaluateRepeatCustomerLookup(mount, order, criteria) {
+        const match = findPreviousCustomerMatch(order, criteria);
+        if (!match) return;
+        if (order._lastAppliedLookupKey === match.key) return;
+
+        const existingName = (order.client.name || '').trim().toLowerCase();
+        const incomingName = (match.sourceOrder.client?.name || '').trim().toLowerCase();
+
+        // Si ya había un nombre distinto digitado en la orden actual, pedir confirmación antes de reemplazar
+        if (existingName && incomingName && existingName !== incomingName) {
+          renderRepeatCustomerBanner(mount, order, match, null, true);
+          return;
+        }
+
+        applyCustomerMatchToOrder(mount, order, match, { includeVehicle: true });
+      }
+
       function renderTabOS(mount, order) {
         const fin = computeOrderFinancials(order);
+        const datalists = buildHistoricalDatalists(order.id);
 
         mount.innerHTML = `
           <div class="space-y-5">
@@ -1959,14 +2518,24 @@
               </div>
             </div>
 
+            <!-- Aviso dinámico de Cliente Recurrente / Recompra -->
+            <div id="repeatCustomerBanner" class="hidden"></div>
+
+            <!-- Datalists de autocompletado rápido con historial del taller -->
+            <datalist id="existingPlatesDatalist">${datalists.platesHTML}</datalist>
+            <datalist id="existingDocsDatalist">${datalists.docsHTML}</datalist>
+
             <!-- Grid Cliente + Vehículo -->
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
               <!-- Cliente -->
               <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 space-y-4">
-                <h2 class="font-display font-bold text-sm sm:text-base text-[#13294B] flex items-center gap-2">
-                  <span class="w-1.5 h-5 rounded-full bg-[#13294B]"></span>
-                  Datos del Cliente
-                </h2>
+                <div class="flex items-center justify-between gap-2">
+                  <h2 class="font-display font-bold text-sm sm:text-base text-[#13294B] flex items-center gap-2">
+                    <span class="w-1.5 h-5 rounded-full bg-[#13294B]"></span>
+                    Datos del Cliente
+                  </h2>
+                  <span class="text-[11px] text-slate-400">Autocompleta por Cédula o Placa</span>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div class="sm:col-span-2">
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre Completo / Razón Social</label>
@@ -1975,7 +2544,7 @@
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Cédula / NIT</label>
-                    <input type="text" data-client-field="docId" value="${escapeHTML(order.client.docId)}" placeholder="Ej. 1.045.678.912"
+                    <input type="text" list="existingDocsDatalist" data-client-field="docId" value="${escapeHTML(order.client.docId)}" placeholder="Ej. 1.045.678.912"
                       class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
                   </div>
                   <div>
@@ -1998,14 +2567,17 @@
 
               <!-- Vehículo -->
               <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 space-y-4">
-                <h2 class="font-display font-bold text-sm sm:text-base text-[#13294B] flex items-center gap-2">
-                  <span class="w-1.5 h-5 rounded-full bg-[#EB3C7D]"></span>
-                  Datos del Vehículo
-                </h2>
+                <div class="flex items-center justify-between gap-2">
+                  <h2 class="font-display font-bold text-sm sm:text-base text-[#13294B] flex items-center gap-2">
+                    <span class="w-1.5 h-5 rounded-full bg-[#EB3C7D]"></span>
+                    Datos del Vehículo
+                  </h2>
+                  <span class="text-[11px] text-slate-400">Digita placa para buscar historial</span>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Placa</label>
-                    <input type="text" data-vehicle-field="plate" value="${escapeHTML(order.vehicle.plate)}" placeholder="KLM482" maxlength="10"
+                    <input type="text" list="existingPlatesDatalist" data-vehicle-field="plate" value="${escapeHTML(order.vehicle.plate)}" placeholder="KLM482" maxlength="10"
                       class="w-full px-3 py-2 text-sm uppercase placa-colombia rounded-xl text-center focus:ring-2 focus:ring-[#13294B] focus:outline-none" />
                   </div>
                   <div class="sm:col-span-2">
@@ -2179,9 +2751,13 @@
 
         mount.querySelectorAll('[data-client-field]').forEach(el => {
           el.addEventListener('input', () => {
-            order.client[el.getAttribute('data-client-field')] = el.value;
+            const key = el.getAttribute('data-client-field');
+            order.client[key] = el.value;
             scheduleSave();
             updateLiveHeaderAndSidebar(order);
+            if (key === 'docId') {
+              evaluateRepeatCustomerLookup(mount, order, { type: 'docId', value: el.value });
+            }
           });
         });
 
@@ -2192,336 +2768,8 @@
             if (key === 'plate') el.value = order.vehicle.plate;
             scheduleSave();
             updateLiveHeaderAndSidebar(order);
-          });
-        });
-
-        mount.querySelectorAll('[data-jump-tab]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            state.activeTab = btn.getAttribute('data-jump-tab');
-            renderActiveOrderShell();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          });
-        });
-
-        document.getElementById('btnPreviewOrderDoc')?.addEventListener('click', () => openDocumentPreviewModal('order', order));
-        document.getElementById('btnDirectExportOrderPDF')?.addEventListener('click', () => exportDocumentPDFDirectly('order', order));
-        document.getElementById('btnPreviewAdminDoc')?.addEventListener('click', () => openDocumentPreviewModal('admin', order));
-        document.getElementById('btnDirectExportAdminPDF')?.addEventListener('click', () => exportDocumentPDFDirectly('admin', order));
-      }
-
-      /* =========================================================================
-         11. PESTAÑA 2: COTIZACIÓN / PRESUPUESTO
-         ========================================================================= */
-      function renderTabQuote(mount, order) {
-        const fin = computeOrderFinancials(order);
-
-        mount.innerHTML = `
-          <div class="space-y-5">
-            <!-- Banner de Alerta Crítica cuando Margen Bruto General de Repuestos < 20% -->
-            <div id="quoteMarginAlertBanner" class="${fin.isMarginAlert ? '' : 'hidden'} alert-margin-pulse rounded-2xl bg-[#EB3C7D] text-white p-4 sm:p-5 shadow-lg border-2 border-[#13294B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="flex items-start sm:items-center gap-3">
-                <div class="w-11 h-11 rounded-xl bg-[#13294B] text-[#FCD116] flex items-center justify-center shrink-0 font-display font-extrabold text-xl">
-                  ⚠️
-                </div>
-                <div>
-                  <div class="font-display font-extrabold text-base sm:text-lg tracking-tight uppercase">
-                    ¡ADVERTENCIA: LA ESTÁS CAGANDO!
-                  </div>
-                  <p class="text-xs sm:text-sm text-pink-50 mt-0.5">
-                    El Margen Bruto General de Repuestos está en <strong id="alertMarginPctText">${fin.partsMarginPct !== null ? fin.partsMarginPct.toFixed(1) : '0.0'}%</strong>, por debajo del <strong>20% mínimo</strong> esperado por TuMecanico.shop. Ajusta los precios de venta o revisa tus costos.
-                  </p>
-                </div>
-              </div>
-              <button type="button" id="btnAutoFix25Parts"
-                class="px-4 py-2.5 rounded-xl bg-[#13294B] hover:bg-[#0C1B33] text-white font-display font-bold text-xs shrink-0 shadow transition">
-                Aplicar +25% a Repuestos
-              </button>
-            </div>
-
-            <!-- Barra de acciones de Cotización -->
-            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div>
-                <h2 class="font-display font-bold text-base text-[#13294B]">Cotizador Comercial y Control de Rentabilidad</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Ingresa costos y precios de venta con <strong>IVA (19%) incluido</strong>. El presupuesto formal desglosa impuestos y oculta costos internos.</p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" id="btnSyncQuoteToReq"
-                  class="px-3.5 py-2 rounded-xl bg-[#F4F6F9] hover:bg-slate-200 text-[#13294B] border border-slate-200 font-display font-bold text-xs transition">
-                  Pasar Repuestos a Requisición
-                </button>
-                <button type="button" id="btnPreviewQuoteDoc"
-                  class="px-3.5 py-2 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white font-display font-bold text-xs shadow transition">
-                  Vista Previa Presupuesto
-                </button>
-                <button type="button" id="btnExportQuotePDF"
-                  class="px-4 py-2 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-xs shadow transition">
-                  Exportar Presupuesto PDF
-                </button>
-                <button type="button" id="btnSendQuoteWA"
-                  class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-xs shadow transition">
-                  Enviar por WhatsApp
-                </button>
-              </div>
-            </div>
-
-            <!-- SECCIÓN 1: HASTA 3 TIPOS DE MANO DE OBRA -->
-            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden">
-              <div class="px-4 sm:px-5 py-3.5 bg-[#13294B] text-white flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-[#EB3C7D]"></span>
-                  <h3 class="font-display font-bold text-sm uppercase tracking-wide">1. Mano de Obra Especializada (Hasta 3 tipos)</h3>
-                </div>
-                <span class="text-xs text-slate-300">Valores con IVA (19%) incluido</span>
-              </div>
-
-              <div class="overflow-x-auto">
-                <table class="w-full text-xs sm:text-sm min-w-[660px]">
-                  <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[11px] uppercase border-b border-[#E9ECEF]">
-                    <tr>
-                      <th class="px-3 py-2.5 text-center w-10">#</th>
-                      <th class="px-3 py-2.5 text-left">Descripción del Trabajo / Tabulador Rápido</th>
-                      <th class="px-3 py-2.5 text-center w-20">Horas</th>
-                      <th class="px-3 py-2.5 text-right w-40">Venta M.O. (IVA inc.)</th>
-                      <th class="px-3 py-2.5 text-right w-32">Base (sin IVA)</th>
-                      <th class="px-3 py-2.5 text-center w-12"></th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100">
-                    ${fin.laborRows.map((row, idx) => `
-                      <tr class="hover:bg-slate-50/70">
-                        <td class="px-3 py-2.5 text-center font-display font-bold text-[#13294B]">${idx + 1}</td>
-                        <td class="px-3 py-2.5 space-y-1.5">
-                          <input type="text" data-labor-idx="${idx}" data-labor-field="description" value="${escapeHTML(row.description)}"
-                            placeholder="Ej. Sincronización de motor y limpieza de inyectores..."
-                            class="w-full px-2.5 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                          <select data-labor-preset="${idx}"
-                            class="w-full px-2 py-1 text-[11px] bg-[#F4F6F9] text-slate-600 border border-slate-200 rounded-lg focus:outline-none">
-                            <option value="">⚡ Cargar servicio estándar del tabulador...</option>
-                            ${LABOR_CATALOG.map((cat, cIdx) => `<option value="${cIdx}">${escapeHTML(cat.label)} — ${formatCOP(cat.suggestedSale)}</option>`).join('')}
-                          </select>
-                        </td>
-                        <td class="px-3 py-2.5 text-center">
-                          <input type="number" step="0.5" min="0" data-labor-idx="${idx}" data-labor-field="hours" value="${row.hours}"
-                            class="w-16 px-2 py-1.5 text-center text-xs sm:text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                        </td>
-                        <td class="px-3 py-2.5">
-                          <input type="number" step="1000" min="0" data-labor-idx="${idx}" data-labor-field="salePrice" value="${row.salePrice || ''}" placeholder="0"
-                            class="w-full px-2.5 py-1.5 text-right text-xs sm:text-sm bg-emerald-50/50 border border-emerald-200 rounded-lg font-bold text-[#13294B] focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                        </td>
-                        <td class="px-3 py-2.5 text-right text-xs text-slate-500 font-medium" data-labor-base="${idx}">
-                          ${formatCOP(row.saleBeforeIva)}
-                        </td>
-                        <td class="px-3 py-2.5 text-center">
-                          <button type="button" data-clear-labor="${idx}" title="Limpiar fila"
-                            class="p-1.5 rounded-lg text-slate-400 hover:text-[#EB3C7D] hover:bg-rose-50 transition">
-                            ✕
-                          </button>
-                        </td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- SECCIÓN 2: HASTA 8 ESPACIOS PARA REPUESTOS -->
-            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden">
-              <div class="px-4 sm:px-5 py-3.5 bg-[#13294B] text-white flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-[#EB3C7D]"></span>
-                  <h3 class="font-display font-bold text-sm uppercase tracking-wide">2. Repuestos e Insumos (Hasta 8 espacios)</h3>
-                </div>
-                <span class="text-xs text-pink-200 font-semibold">Meta mínima margen bruto general repuestos: ≥ 20%</span>
-              </div>
-
-              <div class="overflow-x-auto">
-                <table class="w-full text-xs sm:text-sm min-w-[960px]">
-                  <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[11px] uppercase border-b border-[#E9ECEF]">
-                    <tr>
-                      <th class="px-2.5 py-2.5 text-center w-9">#</th>
-                      <th class="px-2.5 py-2.5 text-center w-16">Cant.</th>
-                      <th class="px-2.5 py-2.5 text-left">Descripción del Repuesto</th>
-                      <th class="px-2.5 py-2.5 text-left w-36">Marca / Ref.</th>
-                      <th class="px-2.5 py-2.5 text-right w-32">Costo Unit. (IVA)</th>
-                      <th class="px-2.5 py-2.5 text-right w-36">Venta Unit. (IVA)</th>
-                      <th class="px-2.5 py-2.5 text-right w-28">Total Venta</th>
-                      <th class="px-2.5 py-2.5 text-center w-24">Margen %</th>
-                      <th class="px-2.5 py-2.5 text-center w-10"></th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100">
-                    ${fin.partRows.map((row, idx) => `
-                      <tr class="hover:bg-slate-50/70">
-                        <td class="px-2.5 py-2 text-center font-display font-bold text-[#13294B]">${idx + 1}</td>
-                        <td class="px-2.5 py-2 text-center">
-                          <input type="number" step="1" min="0" data-part-idx="${idx}" data-part-field="qty" value="${row.qty}"
-                            class="w-14 px-1.5 py-1.5 text-center text-xs sm:text-sm border border-slate-200 rounded-lg font-bold focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                        </td>
-                        <td class="px-2.5 py-2">
-                          <input type="text" data-part-idx="${idx}" data-part-field="description" value="${escapeHTML(row.description)}"
-                            placeholder="Nombre del repuesto..."
-                            class="w-full px-2.5 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                        </td>
-                        <td class="px-2.5 py-2">
-                          <input type="text" data-part-idx="${idx}" data-part-field="brandRef" value="${escapeHTML(row.brandRef)}"
-                            placeholder="Marca / Ref."
-                            class="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                        </td>
-                        <td class="px-2.5 py-2">
-                          <input type="number" step="500" min="0" data-part-idx="${idx}" data-part-field="unitCost" value="${row.unitCost || ''}" placeholder="0"
-                            class="w-full px-2 py-1.5 text-right text-xs sm:text-sm bg-amber-50/50 border border-amber-200 rounded-lg font-medium focus:ring-2 focus:ring-[#13294B] focus:outline-none" />
-                        </td>
-                        <td class="px-2.5 py-2">
-                          <div class="flex items-center gap-1">
-                            <input type="number" step="500" min="0" data-part-idx="${idx}" data-part-field="unitSale" value="${row.unitSale || ''}" placeholder="0"
-                              class="w-full px-2 py-1.5 text-right text-xs sm:text-sm bg-emerald-50/50 border border-emerald-200 rounded-lg font-bold text-[#13294B] focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                            <button type="button" data-part-suggest="${idx}" title="Sugerir precio con 25% de margen bruto"
-                              class="px-1.5 py-1.5 rounded-lg bg-[#13294B] hover:bg-[#EB3C7D] text-white text-[10px] font-bold shrink-0 transition">
-                              +25%
-                            </button>
-                          </div>
-                        </td>
-                        <td class="px-2.5 py-2 text-right font-display font-bold text-xs sm:text-sm text-[#13294B]" data-part-total="${idx}">
-                          ${formatCOP(row.rowTotalSale)}
-                        </td>
-                        <td class="px-2.5 py-2 text-center font-display font-bold text-xs" data-part-margin="${idx}">
-                          ${row.rowMarginPct !== null ? `<span class="${row.rowMarginPct < 20 ? 'text-[#EB3C7D]' : 'text-emerald-600'}">${row.rowMarginPct.toFixed(1)}%</span>` : '—'}
-                        </td>
-                        <td class="px-2.5 py-2 text-center">
-                          <button type="button" data-clear-part="${idx}" title="Limpiar espacio"
-                            class="p-1.5 rounded-lg text-slate-400 hover:text-[#EB3C7D] hover:bg-rose-50 transition">
-                            ✕
-                          </button>
-                        </td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- RESUMEN CONFIDENCIAL INTERNO + LIQUIDACIÓN FORMAL AL CLIENTE (IVA 19%) -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <!-- Panel Confidencial Interno -->
-              <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h3 class="font-display font-bold text-sm text-[#13294B] uppercase flex items-center gap-2">
-                    <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">USO INTERNO</span>
-                    Rentabilidad y Márgenes
-                  </h3>
-                  <span id="internalMarginPill" class="px-3 py-1 rounded-full text-xs font-display font-extrabold ${
-                    fin.isMarginAlert
-                      ? 'bg-[#EB3C7D] text-white'
-                      : 'bg-emerald-100 text-emerald-800'
-                  }">
-                    Margen Repuestos: ${fin.partsMarginPct !== null ? fin.partsMarginPct.toFixed(1) + '%' : '—'}
-                  </span>
-                </div>
-
-                <div class="divide-y divide-slate-100 text-xs sm:text-sm">
-                  <div class="py-2 flex justify-between">
-                    <span class="text-slate-600">Costo Total Repuestos (IVA inc.):</span>
-                    <strong id="intPartsCost">${formatCOP(fin.partsTotalCost)}</strong>
-                  </div>
-                  <div class="py-2 flex justify-between">
-                    <span class="text-slate-600">Venta Total Repuestos (IVA inc.):</span>
-                    <strong id="intPartsSale">${formatCOP(fin.partsTotalSale)}</strong>
-                  </div>
-                  <div class="py-2 flex justify-between">
-                    <span class="text-slate-600">Utilidad Bruta Repuestos:</span>
-                    <strong id="intPartsProfit" class="${fin.partsProfit < 0 ? 'text-[#EB3C7D]' : 'text-emerald-700'}">${formatCOP(fin.partsProfit)}</strong>
-                  </div>
-                  <div class="py-2 flex justify-between">
-                    <span class="text-slate-600">Venta Mano de Obra (IVA inc.):</span>
-                    <strong id="intLaborSale">${formatCOP(fin.laborTotalSale)}</strong>
-                  </div>
-                  <div class="pt-2.5 flex justify-between text-sm sm:text-base font-display font-extrabold text-[#13294B]">
-                    <span>Utilidad Bruta Total Orden:</span>
-                    <span id="intGrandProfit" class="${fin.grandProfit < 0 ? 'text-[#EB3C7D]' : 'text-emerald-700'}">${formatCOP(fin.grandProfit)}</span>
-                  </div>
-                </div>
-
-                <div class="pt-2 flex flex-wrap gap-2">
-                  <button type="button" id="btnQuotePreviewAdmin"
-                    class="flex-1 px-3 py-2 rounded-xl bg-[#F4F6F9] hover:bg-slate-200 text-[#13294B] border border-slate-200 font-display font-bold text-xs transition">
-                    Vista Previa Informe Admin
-                  </button>
-                  <button type="button" id="btnQuoteExportAdminPDF"
-                    class="flex-1 px-3 py-2 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-amber-300 font-display font-bold text-xs shadow transition">
-                    Exportar Informe Admin PDF
-                  </button>
-                </div>
-              </div>
-
-              <!-- Liquidación Formal al Cliente (Desglose IVA 19%) -->
-              <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 flex flex-col justify-between space-y-4">
-                <div>
-                  <h3 class="font-display font-bold text-sm text-[#13294B] uppercase flex items-center gap-2 mb-3">
-                    <span class="px-2 py-0.5 rounded bg-[#FDE8F2] text-[#EB3C7D] text-[10px] font-extrabold">CLIENTE</span>
-                    Liquidación Formal Presupuesto (IVA 19%)
-                  </h3>
-                  <div class="divide-y divide-slate-100 text-xs sm:text-sm">
-                    <div class="py-2 flex justify-between">
-                      <span class="text-slate-600">Subtotal Base Gravable Mano de Obra (sin IVA):</span>
-                      <strong id="cliLaborBase">${formatCOP(fin.subtotalLaborBeforeIva)}</strong>
-                    </div>
-                    <div class="py-2 flex justify-between">
-                      <span class="text-slate-600">Subtotal Base Gravable Repuestos (sin IVA):</span>
-                      <strong id="cliPartsBase">${formatCOP(fin.subtotalPartsBeforeIva)}</strong>
-                    </div>
-                    <div class="py-2 flex justify-between font-semibold text-[#13294B]">
-                      <span>Subtotal Antes de IVA:</span>
-                      <strong id="cliSubBeforeIva">${formatCOP(fin.subtotalGeneralBeforeIva)}</strong>
-                    </div>
-                    <div class="py-2 flex justify-between text-slate-600">
-                      <span>IVA (19%):</span>
-                      <strong id="cliIvaAmount">${formatCOP(fin.ivaAmount)}</strong>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="bg-[#13294B] text-white rounded-xl p-4 flex items-center justify-between border-b-4 border-[#EB3C7D]">
-                  <div>
-                    <div class="font-display font-extrabold text-xs sm:text-sm uppercase tracking-wider text-pink-200">Total a Pagar Cliente</div>
-                    <div class="text-[11px] text-slate-300">Incluye IVA (19%) · Validez 15 días</div>
-                  </div>
-                  <div id="cliGrandTotal" class="font-display font-extrabold text-xl sm:text-2xl text-[#FCD116]">
-                    ${formatCOP(fin.grandTotalSale)}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
-
-        // Listeners Mano de Obra
-        mount.querySelectorAll('[data-labor-idx]').forEach(input => {
-          input.addEventListener('input', () => {
-            const idx = parseInt(input.getAttribute('data-labor-idx'), 10);
-            const field = input.getAttribute('data-labor-field');
-            if (field === 'description') {
-              order.quote.labor[idx].description = input.value;
-            } else {
-              order.quote.labor[idx][field] = parseNum(input.value);
-            }
-            scheduleSave();
-            refreshQuoteSummaryDOM(order);
-            updateLiveHeaderAndSidebar(order);
-          });
-        });
-
-        mount.querySelectorAll('[data-labor-preset]').forEach(sel => {
-          sel.addEventListener('change', () => {
-            if (sel.value === '') return;
-            const idx = parseInt(sel.getAttribute('data-labor-preset'), 10);
-            const cat = LABOR_CATALOG[parseInt(sel.value, 10)];
-            if (cat) {
-              order.quote.labor[idx].description = cat.desc;
-              order.quote.labor[idx].hours = cat.hours;
-              order.quote.labor[idx].salePrice = cat.suggestedSale;
-              scheduleSave();
-              renderTabQuote(mount, order);
-              updateLiveHeaderAndSidebar(order);
+            if (key === 'plate') {
+              evaluateRepeatCustomerLookup(mount, order, { type: 'plate', value: order.vehicle.plate });
             }
           });
         });
@@ -4646,6 +4894,20 @@
         });
 
         // Eventos Nube Supabase y Login
+        document.getElementById('saveStatusBadge')?.addEventListener('click', () => {
+          if (state.cloud.lastError || state.cloud.configured) {
+            openCloudModal();
+          }
+        });
+        document.getElementById('btnCopyRepairSql')?.addEventListener('click', async () => {
+          const sqlText = document.getElementById('cloudRepairSqlCode')?.textContent || '';
+          try {
+            await navigator.clipboard.writeText(sqlText);
+            showToast('Código SQL copiado. Pégalo en el SQL Editor de Supabase y pulsa Run.', 'success');
+          } catch (_) {
+            showToast('Selecciona el recuadro azul de SQL y cópialo manualmente.', 'warning');
+          }
+        });
         document.getElementById('btnOpenCloudModal')?.addEventListener('click', () => {
           if (state.cloud.configured && !state.cloud.connected && state.cloud.offlineBypass) {
             showAuthOverlay();
