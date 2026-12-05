@@ -402,44 +402,105 @@
             </div>
           </div>
           <div id="cloudDiagRaw" class="px-2.5 py-1.5 rounded-lg bg-white/80 border border-amber-200 font-mono text-[11px] text-slate-700 break-all"></div>
-          <div id="cloudDiagSqlSection" class="hidden space-y-2 pt-1 border-t border-amber-200">
-            <p class="text-[11px] font-semibold text-amber-900">
-              1. Copia este bloque SQL y ejecútalo en el <strong>SQL Editor</strong> de tu proyecto Supabase:
+        </div>
+
+        <!-- Prueba de conexión paso a paso -->
+        <div class="space-y-2">
+          <button id="btnCloudRunTest" type="button"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#13294B] border border-slate-300 font-display font-bold text-xs transition disabled:opacity-60">
+            🩺 Probar conexión paso a paso
+          </button>
+          <div id="cloudTestResults" class="hidden rounded-xl p-3 bg-[#F4F6F9] border border-[#E9ECEF] text-xs space-y-2"></div>
+        </div>
+
+        <!-- SQL de instalación / reparación (tabla + fotos + permisos) -->
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <button id="btnToggleSqlSection" type="button"
+            class="w-full flex items-center justify-between px-3.5 py-2.5 bg-[#F4F6F9] hover:bg-slate-100 text-left text-xs font-display font-bold text-[#13294B] transition">
+            <span>🛠️ SQL de instalación / reparación de Supabase</span>
+            <span id="sqlSectionChevron">▾</span>
+          </button>
+          <div id="cloudDiagSqlSection" class="hidden p-3 space-y-2 border-t border-slate-200 bg-white">
+            <p class="text-[11px] text-slate-600 leading-relaxed">
+              Crea la tabla de órdenes, el bucket de fotos <strong>fotos-reportes</strong> y todos los permisos. Cópialo, pégalo en el <strong>SQL Editor</strong> de tu proyecto y pulsa <strong>Run</strong> (si Supabase pregunta por una "operación destructiva", confirma: solo reemplaza permisos, no borra datos). Se puede ejecutar varias veces.
             </p>
-            <pre id="cloudRepairSqlCode" class="p-2.5 rounded-lg bg-[#13294B] text-emerald-300 font-mono text-[10.5px] overflow-x-auto leading-relaxed select-all">create table if not exists public.ordenes_servicio (
+            <pre id="cloudRepairSqlCode" class="p-2.5 rounded-lg bg-[#13294B] text-emerald-300 font-mono text-[10.5px] overflow-x-auto max-h-64 leading-relaxed select-all">-- ===== TuMecanico.shop · Instalación / reparación Supabase =====
+-- Se puede ejecutar varias veces sin borrar datos.
+
+-- 1) Tabla de órdenes de servicio
+create table if not exists public.ordenes_servicio (
   id text primary key,
-  order_number text not null,
+  order_number text,
   plate text,
   client_name text,
   status text,
-  data jsonb not null,
+  data jsonb not null default '{}'::jsonb,
   updated_at timestamptz default now()
 );
 
+-- Completa columnas faltantes si la tabla se creó a mano
+alter table public.ordenes_servicio add column if not exists order_number text;
+alter table public.ordenes_servicio add column if not exists plate text;
+alter table public.ordenes_servicio add column if not exists client_name text;
+alter table public.ordenes_servicio add column if not exists status text;
+alter table public.ordenes_servicio add column if not exists data jsonb not null default '{}'::jsonb;
+alter table public.ordenes_servicio add column if not exists updated_at timestamptz default now();
+
+create index if not exists ordenes_servicio_updated_at_idx
+  on public.ordenes_servicio (updated_at desc);
+
+-- 2) Permisos: solo usuarios con sesión del taller
 grant usage on schema public to anon, authenticated;
-grant all on table public.ordenes_servicio to authenticated;
+grant select, insert, update, delete on table public.ordenes_servicio to authenticated;
+revoke all on table public.ordenes_servicio from anon;
 
 alter table public.ordenes_servicio enable row level security;
 
 drop policy if exists "Solo taller autenticado puede gestionar ordenes" on public.ordenes_servicio;
 create policy "Solo taller autenticado puede gestionar ordenes"
-on public.ordenes_servicio
-for all
-to authenticated
-using (true)
-with check (true);</pre>
+  on public.ordenes_servicio for all to authenticated
+  using (true) with check (true);
+
+-- 3) Bucket público para las fotos de los reportes
+insert into storage.buckets (id, name, public)
+values ('fotos-reportes', 'fotos-reportes', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Taller lee fotos" on storage.objects;
+create policy "Taller lee fotos" on storage.objects
+  for select to authenticated using (bucket_id = 'fotos-reportes');
+
+drop policy if exists "Taller sube fotos" on storage.objects;
+create policy "Taller sube fotos" on storage.objects
+  for insert to authenticated with check (bucket_id = 'fotos-reportes');
+
+drop policy if exists "Taller actualiza fotos" on storage.objects;
+create policy "Taller actualiza fotos" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'fotos-reportes') with check (bucket_id = 'fotos-reportes');
+
+drop policy if exists "Taller elimina fotos" on storage.objects;
+create policy "Taller elimina fotos" on storage.objects
+  for delete to authenticated using (bucket_id = 'fotos-reportes');
+
+-- 4) Refrescar la API para que vea los cambios de inmediato
+notify pgrst, 'reload schema';</pre>
             <div class="flex flex-wrap gap-2">
               <button id="btnCopyRepairSql" type="button"
                 class="px-3 py-2 rounded-lg bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-[11px] shadow-xs transition">
                 📋 Copiar SQL para Supabase
               </button>
               <a id="linkOpenSupabaseSql" href="https://supabase.com/dashboard" target="_blank" rel="noopener"
-                class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-[#13294B] border border-amber-300 font-display font-bold text-[11px] transition">
+                class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-[#13294B] border border-slate-300 font-display font-bold text-[11px] transition">
                 Abrir SQL Editor en Supabase ↗
               </a>
             </div>
           </div>
         </div>
+
+        <p class="text-[11px] text-slate-500 leading-relaxed rounded-xl bg-[#FDE8F2]/60 border border-pink-100 px-3 py-2">
+          🔒 <strong>Seguridad:</strong> en Supabase → Authentication → Sign In / Providers desactiva <em>"Allow new users to sign up"</em>. Así solo los usuarios que tú crees pueden ver las órdenes de tus clientes.
+        </p>
 
         <!-- Acciones rápidas cuando ya hay sesión activa -->
         <div id="cloudConnectedActions" class="hidden space-y-2.5">
@@ -476,12 +537,12 @@ with check (true);</pre>
         <form id="cloudKeysForm" class="space-y-3">
           <div>
             <label class="block text-xs font-bold text-[#13294B] mb-1">1. Project URL (Paso 5 de tu guía)</label>
-            <input id="inputSupabaseUrl" type="url" required placeholder="https://tuproyecto.supabase.co"
+            <input id="inputSupabaseUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" required placeholder="https://tuproyecto.supabase.co"
               class="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-bold text-[#13294B] mb-1">2. Publishable key / anon public key</label>
-            <input id="inputSupabaseKey" type="text" required placeholder="eyJhbGciOi... o sb_publishable_..."
+            <input id="inputSupabaseKey" type="text" autocomplete="off" spellcheck="false" required placeholder="eyJhbGciOi... o sb_publishable_..."
               class="w-full px-3 py-2 text-xs sm:text-sm font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
             <p class="text-[11px] text-slate-400 mt-1">Usa solo la llave pública (nunca uses <code>service_role</code> ni <code>secret</code>).</p>
           </div>
@@ -568,6 +629,7 @@ with check (true);</pre>
       const SUPABASE_CFG_KEY = 'tumecanico_supabase_cfg_v1';
       const SUPABASE_TABLE = 'ordenes_servicio';
       const SUPABASE_BUCKET = 'fotos-reportes';
+      const PENDING_DELETES_KEY = 'tumecanico_pending_cloud_deletes_v1';
 
       // Opcional: si deseas dejar las llaves fijas dentro del archivo antes de subir a Netlify,
       // pégalas aquí entre comillas. Si las dejas vacías, se configuran desde el botón "Conectar Nube".
@@ -833,6 +895,7 @@ with check (true);</pre>
 
       function createSampleInitialOrder() {
         const sample = createDefaultOrder('OT-2026-0001');
+        sample._isSample = true; // orden de demostración: no se sube a una nube que ya tiene datos
         sample.status = 'En Ejecución';
         sample.technician = 'Carlos Mendoza';
         sample.client = {
@@ -1111,26 +1174,35 @@ with check (true);</pre>
         saveToStorageImmediate(true);
       }
 
-      function saveToStorageImmediate(skipCloud = false) {
+      // Escribe en localStorage sin marcar cambios para la nube
+      function persistLocal() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify({
             orders: state.orders,
             activeOrderId: state.activeOrderId
           }));
-          if (state.cloud.connected && !skipCloud) {
-            updateSaveBadge('Sincronizando nube...', true);
-            const active = getActiveOrder();
-            if (active) scheduleCloudOrderUpsert(active);
-          } else {
-            updateSaveBadge('Guardado local · ' + nowTimeHHMM(), true);
-          }
+          return true;
         } catch (err) {
           console.error('Error guardando en localStorage:', err);
+          return false;
+        }
+      }
+
+      // skipCloud = true → solo guarda local (p. ej. al seleccionar una orden, sin cambios reales)
+      function saveToStorageImmediate(skipCloud = false) {
+        if (!skipCloud) markOrderDirty(getActiveOrder());
+        const ok = persistLocal();
+
+        if (state.cloud.connected && !skipCloud) {
+          updateSaveBadge('Sincronizando nube...', true);
+          scheduleCloudFlush();
+        } else if (ok && !state.cloud.connected && !state.cloud.lastError) {
+          updateSaveBadge('Guardado local · ' + nowTimeHHMM(), true);
+        }
+
+        if (!ok) {
           updateSaveBadge('Memoria local llena', false);
-          if (state.cloud.connected && !skipCloud) {
-            const active = getActiveOrder();
-            if (active) scheduleCloudOrderUpsert(active);
-          } else {
+          if (!state.cloud.connected) {
             showToast('El almacenamiento local está lleno. Conecta Supabase o exporta un respaldo JSON.', 'warning');
           }
         }
@@ -1165,9 +1237,13 @@ with check (true);</pre>
          6. INTEGRACIÓN CON SUPABASE (AUTH, BASE DE DATOS Y STORAGE DE FOTOS)
          ========================================================================= */
       function sanitizeSupabaseUrl(rawUrl) {
-        return String(rawUrl || '')
-          .trim()
-          .replace(/\/rest\/v1\/?$/i, '')
+        let url = String(rawUrl || '').trim();
+        // Si pegaron la dirección del panel (supabase.com/dashboard/project/REF), se convierte a la Project URL
+        const dash = url.match(/supabase\.com\/dashboard\/project\/([a-z0-9]{8,})/i);
+        if (dash) return `https://${dash[1].toLowerCase()}.supabase.co`;
+        if (url && !/^https?:\/\//i.test(url) && /\.supabase\.co/i.test(url)) url = 'https://' + url;
+        return url
+          .replace(/\/(rest|auth|storage|realtime)\/v1.*$/i, '')
           .replace(/\/+$/, '');
       }
 
@@ -1233,44 +1309,102 @@ with check (true);</pre>
       }
 
       function classifySupabaseError(err) {
-        const code = String(err?.code || err?.status || '');
-        const msg = String(err?.message || err?.error_description || err || 'Error desconocido');
+        const code = String(err?.code || err?.status || err?.statusCode || '');
+        const pieces = [err?.message, err?.error_description, err?.details, err?.hint].filter(Boolean);
+        const msg = pieces.length ? pieces.join(' · ') : String(err || 'Error desconocido');
         const combined = `${code} ${msg}`;
+        const make = (kind, title, explanation, showSqlHelper = false) => ({ kind, code, msg, title, explanation, showSqlHelper });
 
-        if (/does not exist|PGRST205|42P01|schema cache|Could not find the table/i.test(combined)) {
-          return {
-            code,
-            msg,
-            title: "Falta crear la tabla 'ordenes_servicio' en Supabase",
-            explanation: 'Tu usuario y llaves sí conectaron, pero aún no se ha creado el archivador de órdenes en tu base de datos (Paso 2). Ejecuta el SQL de abajo y luego pulsa "Sincronizar desde la nube".',
-            showSqlHelper: true
-          };
+        if (/Failed to fetch|NetworkError|Load failed|fetch failed|Network request failed|ERR_|AbortError|timed? ?out/i.test(combined)) {
+          return make('network', 'No hay respuesta del servidor de Supabase',
+            'El navegador no pudo comunicarse con tu proyecto. Causas más comunes: (1) sin internet, (2) la Project URL está mal escrita o (3) el proyecto está en pausa por inactividad: entra a supabase.com, abre el proyecto y pulsa "Restore project". Tus cambios quedan guardados en este equipo y se suben solos cuando vuelva la conexión.');
         }
-        if (/42501|row-level security|permission denied|violates row-level/i.test(combined)) {
-          return {
-            code,
-            msg,
-            title: 'Faltan permisos de acceso (RLS) en Supabase',
-            explanation: 'La tabla existe, pero Supabase bloqueó la lectura/escritura por políticas de seguridad. Ejecuta el SQL de reparación de abajo y vuelve a sincronizar.',
-            showSqlHelper: true
-          };
+        if (/Legacy API keys are disabled/i.test(combined)) {
+          return make('key', 'Las llaves "legacy" (anon) están desactivadas en tu proyecto',
+            'En Supabase → Project Settings → API Keys copia la "Publishable key" (empieza por sb_publishable_) y pégala en "Editar llaves de conexión".');
         }
-        if (/JWT|PGRST301|Invalid API key|401|403/i.test(combined)) {
-          return {
-            code,
-            msg,
-            title: 'Sesión vencida o llave pública incompleta',
-            explanation: 'Cierra sesión y vuelve a ingresar, o verifica que copiaste completa la llave pública (anon / publishable) en "Editar llaves de conexión".',
-            showSqlHelper: false
-          };
+        if (/Invalid API key|No API key|apikey/i.test(combined)) {
+          return make('key', 'Llave pública inválida o incompleta',
+            'Vuelve a copiar completa la llave "anon public" o la "Publishable key" del MISMO proyecto de la Project URL y pégala en "Editar llaves de conexión".');
         }
-        return {
-          code,
-          msg,
-          title: 'Sin respuesta de la base de datos Supabase',
-          explanation: 'Verifica tu conexión a internet o entra a supabase.com por si tu proyecto entró en pausa tras 7 días sin uso (pulsa "Restore project").',
-          showSqlHelper: false
-        };
+        if (/Refresh Token|refresh_token|session_not_found|Auth session missing|User from sub claim/i.test(combined)) {
+          return make('session', 'La sesión del taller expiró',
+            'Vuelve a iniciar sesión con el correo y la contraseña del taller. Tus cambios locales no se pierden.');
+        }
+        if (/42703|column .* does not exist|Could not find the .* column/i.test(combined)) {
+          return make('schema', 'A la tabla "ordenes_servicio" le faltan columnas',
+            'La tabla existe pero no tiene la estructura esperada (id, order_number, plate, client_name, status, data, updated_at). Ejecuta el SQL de abajo: agrega lo que falte sin borrar datos.', true);
+        }
+        if (/PGRST205|42P01|relation .* does not exist|Could not find the table|schema cache/i.test(combined)) {
+          return make('schema', "Falta crear la tabla 'ordenes_servicio' en Supabase",
+            'Tu usuario y llaves sí conectaron, pero la tabla de órdenes no existe todavía en tu base de datos. Ejecuta el SQL de abajo y luego pulsa "Probar conexión paso a paso".', true);
+        }
+        if (/22P02|invalid input syntax for type (uuid|bigint|integer)/i.test(combined)) {
+          return make('schema', 'La columna "id" de la tabla tiene un tipo incorrecto',
+            'La tabla se creó con un id numérico o uuid, pero el aplicativo usa ids de texto. Si la tabla aún no tiene datos importantes, ejecuta primero en el SQL Editor: drop table public.ordenes_servicio;  y después el SQL de abajo.', true);
+        }
+        if (/Bucket not found/i.test(combined)) {
+          return make('storage', 'Falta el bucket de fotos "fotos-reportes"',
+            'Las órdenes sí se guardan, pero las fotos no pueden subir a la nube. Ejecuta el SQL de abajo (crea el bucket y sus permisos).', true);
+        }
+        if (/42501|row-level security|permission denied|violates row-level|Unauthorized/i.test(combined)) {
+          return make('rls', 'Faltan permisos de acceso (RLS) en Supabase',
+            'La tabla existe, pero Supabase bloqueó la lectura/escritura por sus políticas de seguridad. Ejecuta el SQL de abajo y vuelve a probar la conexión.', true);
+        }
+        if (/413|Payload too large|request entity too large|exceeded the maximum/i.test(combined)) {
+          return make('size', 'La orden es demasiado pesada para subirla',
+            'Probablemente tiene fotos guardadas dentro de la orden. Ejecuta el SQL de abajo para crear el bucket de fotos; el aplicativo las moverá a Storage automáticamente.', true);
+        }
+        if (/JWT|PGRST301|PGRST303|\b401\b|\b403\b/i.test(combined)) {
+          return make('jwt', 'Sesión vencida o llave pública incompleta',
+            'Cierra sesión y vuelve a ingresar. Si persiste, verifica en "Editar llaves de conexión" que la llave pública esté completa y sea del mismo proyecto.');
+        }
+        return make('unknown', 'Error inesperado de Supabase',
+          'Pulsa "Probar conexión paso a paso" para identificar la causa exacta. Si el proyecto estuvo varios días sin uso, revisa en supabase.com si quedó en pausa.');
+      }
+
+      // Revisa la llave pegada: detecta llaves secretas, incompletas o de otro proyecto
+      function inspectSupabaseKey(key, url) {
+        const k = sanitizeSupabaseKey(key);
+        if (!k) return { ok: false, msg: 'Falta la llave pública.' };
+        if (/^sb_secret_/i.test(k)) {
+          return { ok: false, msg: 'Pegaste una llave SECRETA (sb_secret_...). Nunca la uses en el navegador: copia la "Publishable key".' };
+        }
+        if (/^sb_publishable_/i.test(k)) {
+          return k.length < 30
+            ? { ok: false, msg: 'La Publishable key parece incompleta. Cópiala de nuevo completa.' }
+            : { ok: true, type: 'publishable' };
+        }
+        const parts = k.split('.');
+        if (parts.length === 3 && /^eyJ/.test(k)) {
+          try {
+            const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            const payload = JSON.parse(atob(b64 + '==='.slice((b64.length + 3) % 4)));
+            if (payload.role === 'service_role') {
+              return { ok: false, msg: 'Pegaste la llave service_role (secreta). Usa la llave "anon public".' };
+            }
+            const urlRef = (String(url || '').match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i) || [])[1];
+            if (payload.ref && urlRef && payload.ref.toLowerCase() !== urlRef.toLowerCase()) {
+              return { ok: false, msg: `La llave pertenece a otro proyecto (${payload.ref}) distinto al de la Project URL (${urlRef}).` };
+            }
+            return { ok: true, type: 'anon' };
+          } catch (_) {
+            return { ok: false, msg: 'La llave anon parece incompleta o dañada. Cópiala de nuevo completa.' };
+          }
+        }
+        return { ok: false, msg: 'Formato de llave no reconocido: debe empezar por "eyJ" (anon public) o por "sb_publishable_".' };
+      }
+
+      function inspectSupabaseUrl(url) {
+        const u = sanitizeSupabaseUrl(url);
+        if (!/^https:\/\/.+/i.test(u)) return { ok: false, msg: 'La Project URL debe empezar por https://' };
+        if (/supabase\.com\/dashboard/i.test(u)) {
+          return { ok: false, msg: 'Pegaste la dirección del panel de Supabase. Usa la Project URL: https://TU-PROYECTO.supabase.co' };
+        }
+        if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)$/i.test(u)) {
+          return { ok: true, warn: 'La URL no tiene la forma https://xxxx.supabase.co (válido solo si usas un dominio propio).' };
+        }
+        return { ok: true };
       }
 
       function setCloudSyncSpinner(active) {
@@ -1302,19 +1436,21 @@ with check (true);</pre>
             if (diagRaw) {
               diagRaw.textContent = `Detalle técnico: ${state.cloud.lastError.code ? '[' + state.cloud.lastError.code + '] ' : ''}${state.cloud.lastError.msg}`;
             }
-            if (diagSqlSec) {
-              diagSqlSec.classList.toggle('hidden', !state.cloud.lastError.showSqlHelper);
-            }
-            if (sqlLink) {
-              const cfg = getStoredSupabaseConfig();
-              const match = cfg?.url?.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i);
-              sqlLink.href = match
-                ? `https://supabase.com/dashboard/project/${match[1]}/sql/new`
-                : 'https://supabase.com/dashboard';
+            if (diagSqlSec && state.cloud.lastError.showSqlHelper) {
+              diagSqlSec.classList.remove('hidden');
+              const chev = document.getElementById('sqlSectionChevron');
+              if (chev) chev.textContent = '▴';
             }
           } else {
             diagBox.classList.add('hidden');
           }
+        }
+        if (sqlLink) {
+          const cfg = getStoredSupabaseConfig();
+          const match = cfg?.url?.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i);
+          sqlLink.href = match
+            ? `https://supabase.com/dashboard/project/${match[1]}/sql/new`
+            : 'https://supabase.com/dashboard';
         }
 
         if (state.cloud.connected && state.cloud.user) {
@@ -1328,8 +1464,8 @@ with check (true);</pre>
             if (state.cloud.lastError) {
               statusBox.className = 'rounded-xl p-3.5 bg-amber-50/70 border border-amber-200 text-xs space-y-1';
               statusBox.innerHTML = `
-                <div class="font-display font-bold text-amber-900">Sesión iniciada (${escapeHTML(state.cloud.user.email || 'Taller')}) · Pendiente sincronizar</div>
-                <p class="text-amber-800">Sigue el paso indicado abajo para habilitar la tabla en Supabase.</p>
+                <div class="font-display font-bold text-amber-900">Sesión iniciada (${escapeHTML(state.cloud.user.email || 'Taller')}) · Sincronización pendiente</div>
+                <p class="text-amber-800">Tus cambios están a salvo en este equipo. Sigue la solución indicada abajo o pulsa <strong>"Probar conexión paso a paso"</strong>; al resolverlo se suben solos.</p>
               `;
             } else {
               statusBox.className = 'rounded-xl p-3.5 bg-emerald-50 border border-emerald-200 text-xs space-y-1';
@@ -1344,7 +1480,7 @@ with check (true);</pre>
           if (clearBtn) clearBtn.classList.remove('hidden');
         } else if (state.cloud.configured) {
           if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-          if (label) label.textContent = 'Iniciar Sesión';
+          if (label) label.textContent = state.cloud.lastError ? 'Revisar Nube' : 'Iniciar Sesión';
           if (syncBtn) {
             syncBtn.classList.add('hidden');
             syncBtn.classList.remove('inline-flex');
@@ -1423,234 +1559,307 @@ with check (true);</pre>
         modal.classList.remove('flex');
       }
 
-      function scheduleCloudOrderUpsert(order) {
-        if (!state.cloud.connected || !supabaseClient || !order) return;
-        clearTimeout(cloudSyncTimer);
-        cloudSyncTimer = setTimeout(() => {
-          syncOrderToCloud(order);
-        }, 650);
+      /* ---------- Motor de sincronización con cola (no pierde cambios si falla la red) ---------- */
+      const dirtyOrderIds = new Set();
+      let cloudFlushTimer = null;
+      let flushInProgress = false;
+      let flushRequestedAgain = false;
+      let fetchInProgress = false;
+      let lastCloudPullAt = 0;
+      let lastToastedErrorTitle = '';
+      let photoBucketUnavailable = false;
+
+      function toTime(val) {
+        const t = Date.parse(val || '');
+        return Number.isFinite(t) ? t : 0;
       }
 
-      async function syncOrderToCloud(order, silent = true) {
-        if (!state.cloud.connected || !supabaseClient || !order) return false;
-        setCloudSyncSpinner(true);
+      function getPendingDeletes() {
         try {
-          const payload = {
-            id: order.id,
-            order_number: order.orderNumber || 'OT-SIN-NUM',
-            plate: (order.vehicle?.plate || '').toUpperCase(),
-            client_name: order.client?.name || '',
-            status: order.status || 'En Diagnóstico',
-            data: order,
-            updated_at: new Date().toISOString()
-          };
-          let { error } = await supabaseClient
-            .from(SUPABASE_TABLE)
-            .upsert(payload, { onConflict: 'id' });
+          const arr = JSON.parse(localStorage.getItem(PENDING_DELETES_KEY) || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch (_) {
+          return [];
+        }
+      }
 
-          if (error && /JWT|PGRST301/i.test(`${error.code || ''} ${error.message || ''}`)) {
-            await supabaseClient.auth.refreshSession();
-            const retry = await supabaseClient.from(SUPABASE_TABLE).upsert(payload, { onConflict: 'id' });
-            error = retry.error;
+      function setPendingDeletes(list) {
+        try { localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify(list)); } catch (_) {}
+      }
+
+      function markOrderDirty(order) {
+        if (!order) return;
+        order.updatedAt = new Date().toISOString();
+        delete order._isSample;
+        dirtyOrderIds.add(order.id);
+      }
+
+      function buildCloudRow(order) {
+        if (!order.updatedAt) order.updatedAt = new Date().toISOString();
+        const { _lastAppliedLookupKey, _cloudSyncedAt, ...cleanData } = order;
+        return {
+          id: order.id,
+          order_number: order.orderNumber || 'OT-SIN-NUM',
+          plate: (order.vehicle?.plate || '').toUpperCase(),
+          client_name: order.client?.name || '',
+          status: order.status || 'En Diagnóstico',
+          data: cleanData,
+          updated_at: order.updatedAt
+        };
+      }
+
+      function isJwtError(error) {
+        return /JWT|PGRST301|PGRST303|token is expired|invalid claim/i.test(`${error?.code || ''} ${error?.message || ''}`);
+      }
+
+      // Ejecuta una consulta y, si el token venció, renueva la sesión y reintenta una vez
+      async function runWithSessionRetry(queryFn) {
+        let res = await queryFn();
+        if (res?.error && isJwtError(res.error)) {
+          const { error: refErr } = await supabaseClient.auth.refreshSession();
+          if (!refErr) res = await queryFn();
+        }
+        return res;
+      }
+
+      function handleCloudError(err, showToastNow = false) {
+        console.error('Supabase:', err);
+        state.cloud.lastError = classifySupabaseError(err);
+        const info = state.cloud.lastError;
+
+        if (info.kind === 'session') {
+          state.cloud.connected = false;
+          state.cloud.user = null;
+          updateCloudUI();
+          updateSaveBadge('Sesión expirada · cambios en este equipo', false);
+          if (!state.cloud.offlineBypass) showAuthOverlay('Tu sesión expiró. Ingresa de nuevo para seguir sincronizando.');
+          return;
+        }
+
+        updateCloudUI();
+        updateSaveBadge(info.kind === 'network' ? 'Sin conexión nube · cambios en cola' : 'Error de conexión nube', false);
+        if (showToastNow || info.title !== lastToastedErrorTitle) {
+          lastToastedErrorTitle = info.title;
+          showToast(`${info.title}. Toca el aviso amarillo de arriba para ver la solución.`, 'warning');
+        }
+      }
+
+      function clearCloudError() {
+        const hadError = Boolean(state.cloud.lastError);
+        state.cloud.lastError = null;
+        lastToastedErrorTitle = '';
+        if (hadError) updateCloudUI();
+      }
+
+      function scheduleCloudFlush(delay = 700) {
+        if (!state.cloud.connected || !supabaseClient) return;
+        clearTimeout(cloudFlushTimer);
+        cloudFlushTimer = setTimeout(() => flushCloudQueue(), delay);
+      }
+
+      // Si una foto quedó guardada dentro de la orden (modo local), la sube a Storage
+      async function migrateInlinePhotos(order) {
+        if (photoBucketUnavailable) return false;
+        let changed = false;
+        for (const p of (order.report?.photos || [])) {
+          if (typeof p.dataUrl === 'string' && p.dataUrl.startsWith('data:') && !p.storagePath) {
+            const uploaded = await uploadPhotoToSupabase(p.dataUrl, order, p.id || ('ph_' + Date.now()), true);
+            if (!uploaded) break;
+            p.dataUrl = uploaded.publicUrl;
+            p.storagePath = uploaded.storagePath;
+            changed = true;
+          }
+        }
+        return changed;
+      }
+
+      async function flushCloudQueue(options = {}) {
+        const { showFeedback = false } = options;
+        if (!state.cloud.connected || !supabaseClient) return false;
+        if (flushInProgress) {
+          flushRequestedAgain = true;
+          return false;
+        }
+        flushInProgress = true;
+        setCloudSyncSpinner(true);
+        let uploadedCount = 0;
+
+        try {
+          // 1) Borrados pendientes (hechos sin conexión o que fallaron antes)
+          const pendingDel = getPendingDeletes();
+          if (pendingDel.length) {
+            const delIds = pendingDel.map(d => d.id);
+            const paths = pendingDel.flatMap(d => d.paths || []);
+            if (paths.length) {
+              try { await supabaseClient.storage.from(SUPABASE_BUCKET).remove(paths); } catch (_) {}
+            }
+            const { error } = await runWithSessionRetry(() =>
+              supabaseClient.from(SUPABASE_TABLE).delete().in('id', delIds)
+            );
+            if (error) throw error;
+            setPendingDeletes(getPendingDeletes().filter(d => !delIds.includes(d.id)));
           }
 
-          if (error) throw error;
-          state.cloud.lastError = null;
-          updateCloudUI();
+          // 2) Órdenes modificadas
+          Array.from(dirtyOrderIds).forEach(id => {
+            if (!state.orders.some(o => o.id === id)) dirtyOrderIds.delete(id);
+          });
+          const orders = state.orders.filter(o => dirtyOrderIds.has(o.id));
+
+          for (const o of orders) await migrateInlinePhotos(o);
+
+          for (let i = 0; i < orders.length; i += 15) {
+            const chunk = orders.slice(i, i + 15);
+            const rows = chunk.map(buildCloudRow);
+            const { error } = await runWithSessionRetry(() =>
+              supabaseClient.from(SUPABASE_TABLE).upsert(rows, { onConflict: 'id' })
+            );
+            if (error) throw error;
+            chunk.forEach((o, idx) => {
+              o._cloudSyncedAt = rows[idx].updated_at;
+              // Si el usuario siguió editando mientras subía, la orden queda en cola
+              if (o.updatedAt === rows[idx].updated_at) dirtyOrderIds.delete(o.id);
+            });
+            uploadedCount += chunk.length;
+          }
+
+          if (uploadedCount > 0) persistLocal();
+          clearCloudError();
           updateSaveBadge('☁️ Guardado en la nube · ' + nowTimeHHMM(), true);
-          if (!silent) showToast(`Orden ${order.orderNumber} sincronizada en la nube.`, 'success');
+          if (showFeedback) {
+            showToast(uploadedCount > 0
+              ? `Se subieron ${uploadedCount} orden(es) a tu base de datos Supabase.`
+              : 'Todo está al día en la nube.', 'success');
+          }
           return true;
         } catch (err) {
-          console.error('Error sincronizando orden con Supabase:', err);
-          state.cloud.lastError = classifySupabaseError(err);
-          updateCloudUI();
-          updateSaveBadge('Error de conexión nube', false);
-          if (!silent) showToast(state.cloud.lastError.title, 'warning');
+          handleCloudError(err, showFeedback);
           return false;
         } finally {
+          flushInProgress = false;
           setCloudSyncSpinner(false);
+          if (flushRequestedAgain) {
+            flushRequestedAgain = false;
+            scheduleCloudFlush(300);
+          }
         }
       }
 
       async function pushAllLocalOrdersToCloud(showMessage = true) {
-        if (!state.cloud.connected || !supabaseClient || !state.orders.length) return false;
-        setCloudSyncSpinner(true);
-        try {
-          const rows = state.orders.map(order => ({
-            id: order.id,
-            order_number: order.orderNumber || 'OT-SIN-NUM',
-            plate: (order.vehicle?.plate || '').toUpperCase(),
-            client_name: order.client?.name || '',
-            status: order.status || 'En Diagnóstico',
-            data: order,
-            updated_at: new Date().toISOString()
-          }));
-          let { error } = await supabaseClient
-            .from(SUPABASE_TABLE)
-            .upsert(rows, { onConflict: 'id' });
-
-          if (error && /JWT|PGRST301/i.test(`${error.code || ''} ${error.message || ''}`)) {
-            await supabaseClient.auth.refreshSession();
-            const retry = await supabaseClient.from(SUPABASE_TABLE).upsert(rows, { onConflict: 'id' });
-            error = retry.error;
-          }
-
-          if (error) throw error;
-          state.cloud.lastError = null;
-          updateCloudUI();
-          updateSaveBadge('☁️ Guardado en la nube · ' + nowTimeHHMM(), true);
-          if (showMessage) showToast(`Se subieron ${rows.length} orden(es) a tu base de datos Supabase.`, 'success');
-          return true;
-        } catch (err) {
-          console.error('Error subiendo órdenes locales:', err);
-          state.cloud.lastError = classifySupabaseError(err);
-          updateCloudUI();
-          updateSaveBadge('Error de conexión nube', false);
-          if (showMessage) showToast(state.cloud.lastError.title, 'danger');
-          return false;
-        } finally {
-          setCloudSyncSpinner(false);
-        }
+        if (!state.cloud.connected || !supabaseClient) return false;
+        state.orders.forEach(o => {
+          if (!o.updatedAt) o.updatedAt = new Date().toISOString();
+          dirtyOrderIds.add(o.id);
+        });
+        return flushCloudQueue({ showFeedback: showMessage });
       }
 
+      // Descarga la nube y la FUSIONA con lo local (gana la versión más reciente de cada orden)
       async function fetchOrdersFromCloud(showFeedback = false) {
         if (!state.cloud.connected || !supabaseClient) return false;
+        if (fetchInProgress) return false;
+        fetchInProgress = true;
         setCloudSyncSpinner(true);
-        try {
-          let { data, error } = await supabaseClient
-            .from(SUPABASE_TABLE)
-            .select('id, data, updated_at')
-            .order('updated_at', { ascending: false });
 
-          if (error && /JWT|PGRST301/i.test(`${error.code || ''} ${error.message || ''}`)) {
-            await supabaseClient.auth.refreshSession();
-            const retry = await supabaseClient
-              .from(SUPABASE_TABLE)
-              .select('id, data, updated_at')
-              .order('updated_at', { ascending: false });
-            data = retry.data;
-            error = retry.error;
+        try {
+          const rows = [];
+          const pageSize = 500;
+          for (let from = 0; ; from += pageSize) {
+            const { data, error } = await runWithSessionRetry(() =>
+              supabaseClient
+                .from(SUPABASE_TABLE)
+                .select('id, data, updated_at')
+                .order('updated_at', { ascending: false })
+                .range(from, from + pageSize - 1)
+            );
+            if (error) throw error;
+            rows.push(...(data || []));
+            if (!data || data.length < pageSize) break;
           }
 
-          if (error) throw error;
+          const pendingDelIds = new Set(getPendingDeletes().map(d => d.id));
+          const remote = rows
+            .filter(row => !pendingDelIds.has(row.id))
+            .map(row => {
+              const o = normalizeLoadedOrder({ ...(row.data || {}), id: row.id });
+              if (!o.updatedAt) o.updatedAt = row.updated_at;
+              o._cloudSyncedAt = o.updatedAt;
+              return o;
+            });
 
-          state.cloud.lastError = null;
-          updateCloudUI();
+          const remoteIds = new Set(remote.map(o => o.id));
+          const localById = new Map(state.orders.map(o => [o.id, o]));
+          const merged = [];
+          const toPush = [];
+          let removedElsewhere = 0;
 
-          if (Array.isArray(data) && data.length > 0) {
-            state.orders = data.map(row => normalizeLoadedOrder(row.data || { id: row.id }));
-            if (!state.orders.some(o => o.id === state.activeOrderId)) {
-              state.activeOrderId = state.orders[0].id;
+          remote.forEach(r => {
+            const local = localById.get(r.id);
+            if (local && toTime(local.updatedAt) > toTime(r.updatedAt)) {
+              merged.push(local);
+              toPush.push(local.id);
+            } else {
+              merged.push(r);
             }
-            saveToStorageImmediate(true);
-            renderAll();
-            updateSaveBadge('☁️ Sincronizado · ' + nowTimeHHMM(), true);
-            if (showFeedback) showToast(`Sincronizadas ${state.orders.length} orden(es) desde Supabase.`, 'success');
-          } else {
-            if (state.orders.length > 0) {
-              const pushed = await pushAllLocalOrdersToCloud(false);
-              if (pushed && showFeedback) {
-                showToast('Base de datos inicializada con tus órdenes actuales.', 'success');
-              }
+          });
+
+          state.orders.forEach(local => {
+            if (remoteIds.has(local.id)) return;
+            const editedAfterSync = toTime(local.updatedAt) > toTime(local._cloudSyncedAt);
+            if (local._cloudSyncedAt && !editedAfterSync) {
+              removedElsewhere++; // fue eliminada desde otro equipo
+              return;
             }
+            if (local._isSample && remote.length > 0) return; // no subir la orden de ejemplo
+            merged.push(local);
+            toPush.push(local.id);
+          });
+
+          merged.sort((a, b) =>
+            String(b.orderNumber || '').localeCompare(String(a.orderNumber || ''), 'es', { numeric: true })
+          );
+
+          state.orders = merged;
+          if (!state.orders.some(o => o.id === state.activeOrderId)) {
+            state.activeOrderId = state.orders[0]?.id || null;
+          }
+          persistLocal();
+          renderAll();
+
+          lastCloudPullAt = Date.now();
+          clearCloudError();
+          updateSaveBadge('☁️ Sincronizado · ' + nowTimeHHMM(), true);
+
+          if (toPush.length) {
+            toPush.forEach(id => dirtyOrderIds.add(id));
+            fetchInProgress = false;
+            await flushCloudQueue();
+          }
+
+          if (showFeedback) {
+            const extra = [];
+            if (toPush.length) extra.push(`${toPush.length} subida(s) desde este equipo`);
+            if (removedElsewhere) extra.push(`${removedElsewhere} eliminada(s) en otro equipo`);
+            showToast(`Sincronizadas ${state.orders.length} orden(es)${extra.length ? ' · ' + extra.join(' · ') : ''}.`, 'success');
           }
           return true;
         } catch (err) {
-          console.error('Error cargando órdenes desde Supabase:', err);
-          state.cloud.lastError = classifySupabaseError(err);
-          updateCloudUI();
-          updateSaveBadge('Error de conexión nube', false);
-          showToast(`${state.cloud.lastError.title}. Toca "Error de conexión nube" arriba para ver la solución.`, 'warning');
+          handleCloudError(err, showFeedback);
           return false;
         } finally {
+          fetchInProgress = false;
           setCloudSyncSpinner(false);
         }
       }
 
-      async function pushAllLocalOrdersToCloud(showMessage = true) {
-        if (!state.cloud.connected || !supabaseClient || !state.orders.length) return false;
-        setCloudSyncSpinner(true);
-        try {
-          const rows = state.orders.map(order => ({
-            id: order.id,
-            order_number: order.orderNumber || 'OT-SIN-NUM',
-            plate: (order.vehicle?.plate || '').toUpperCase(),
-            client_name: order.client?.name || '',
-            status: order.status || 'En Diagnóstico',
-            data: order,
-            updated_at: new Date().toISOString()
-          }));
-          const { error } = await supabaseClient
-            .from(SUPABASE_TABLE)
-            .upsert(rows, { onConflict: 'id' });
-
-          if (error) throw error;
-          updateSaveBadge('☁️ Guardado en la nube · ' + nowTimeHHMM(), true);
-          if (showMessage) showToast(`Se subieron ${rows.length} orden(es) a tu base de datos Supabase.`, 'success');
-          return true;
-        } catch (err) {
-          console.error('Error subiendo órdenes locales:', err);
-          if (showMessage) showToast('Error subiendo órdenes. Revisa que ejecutaste el SQL del Paso 2.', 'danger');
-          return false;
-        } finally {
-          setCloudSyncSpinner(false);
-        }
-      }
-
-      async function fetchOrdersFromCloud(showFeedback = false) {
-        if (!state.cloud.connected || !supabaseClient) return false;
-        setCloudSyncSpinner(true);
-        try {
-          const { data, error } = await supabaseClient
-            .from(SUPABASE_TABLE)
-            .select('id, data, updated_at')
-            .order('updated_at', { ascending: false });
-
-          if (error) throw error;
-
-          if (Array.isArray(data) && data.length > 0) {
-            state.orders = data.map(row => normalizeLoadedOrder(row.data || { id: row.id }));
-            if (!state.orders.some(o => o.id === state.activeOrderId)) {
-              state.activeOrderId = state.orders[0].id;
-            }
-            saveToStorageImmediate(true);
-            renderAll();
-            updateSaveBadge('☁️ Sincronizado · ' + nowTimeHHMM(), true);
-            if (showFeedback) showToast(`Sincronizadas ${state.orders.length} orden(es) desde Supabase.`, 'success');
-          } else {
-            if (state.orders.length > 0) {
-              await pushAllLocalOrdersToCloud(false);
-              if (showFeedback) showToast('Base de datos inicializada con tus órdenes actuales.', 'success');
-            }
-          }
-          return true;
-        } catch (err) {
-          console.error('Error cargando órdenes desde Supabase:', err);
-          updateSaveBadge('Error de conexión nube', false);
-          showToast('No se pudieron cargar las órdenes de Supabase. Verifica el Paso 2 o si tu proyecto está en pausa.', 'warning');
-          return false;
-        } finally {
-          setCloudSyncSpinner(false);
-        }
-      }
-
-      async function deleteOrderFromCloud(order) {
-        if (!state.cloud.connected || !supabaseClient || !order) return;
-        try {
-          const paths = (order.report?.photos || [])
-            .map(p => p.storagePath)
-            .filter(Boolean);
-          if (paths.length > 0) {
-            await supabaseClient.storage.from(SUPABASE_BUCKET).remove(paths);
-          }
-          const { error } = await supabaseClient
-            .from(SUPABASE_TABLE)
-            .delete()
-            .eq('id', order.id);
-          if (error) throw error;
-        } catch (err) {
-          console.warn('Error eliminando orden en Supabase:', err);
-        }
+      function deleteOrderFromCloud(order) {
+        if (!order || !state.cloud.configured) return;
+        const paths = (order.report?.photos || []).map(p => p.storagePath).filter(Boolean);
+        const list = getPendingDeletes().filter(d => d.id !== order.id);
+        list.push({ id: order.id, paths });
+        setPendingDeletes(list);
+        dirtyOrderIds.delete(order.id);
+        scheduleCloudFlush(200);
       }
 
       function dataUrlToBlob(dataUrl) {
@@ -1663,8 +1872,8 @@ with check (true);</pre>
         return new Blob([arr], { type: mime });
       }
 
-      async function uploadPhotoToSupabase(compressedDataUrl, order, photoId) {
-        if (!state.cloud.connected || !supabaseClient) return null;
+      async function uploadPhotoToSupabase(compressedDataUrl, order, photoId, silent = false) {
+        if (!state.cloud.connected || !supabaseClient || photoBucketUnavailable) return null;
         try {
           const blob = dataUrlToBlob(compressedDataUrl);
           const folder = safeFileToken(order.orderNumber, 'OT');
@@ -1684,7 +1893,20 @@ with check (true);</pre>
           return { publicUrl: data.publicUrl, storagePath: filePath };
         } catch (err) {
           console.warn('No se pudo subir foto a Storage, se guardará localmente:', err);
-          showToast('No se pudo subir la foto a Storage (revisa el bucket fotos-reportes). Se guardó en modo local.', 'warning');
+          const info = classifySupabaseError(err);
+          if (info.kind !== 'network') {
+            // Evita reintentar en cada guardado hasta que se pruebe la conexión de nuevo
+            photoBucketUnavailable = true;
+            if (!state.cloud.lastError) {
+              state.cloud.lastError = info.kind === 'unknown'
+                ? classifySupabaseError({ message: 'Bucket not found' })
+                : info;
+              updateCloudUI();
+            }
+          }
+          if (!silent) {
+            showToast(`La foto se guardó en este equipo, pero no subió a la nube: ${info.title}.`, 'warning');
+          }
           return null;
         }
       }
@@ -1700,64 +1922,99 @@ with check (true);</pre>
 
       async function initSupabaseConnection(openLoginIfNeeded = true) {
         const cfg = getStoredSupabaseConfig();
-        if (!cfg || typeof window.supabase === 'undefined') {
+        photoBucketUnavailable = false;
+
+        if (!cfg) {
+          supabaseClient = null;
           state.cloud = { configured: false, connected: false, user: null, syncing: false, offlineBypass: false, lastError: null };
           updateCloudUI();
           return;
         }
 
+        if (typeof window.supabase === 'undefined' || typeof window.supabase.createClient !== 'function') {
+          supabaseClient = null;
+          state.cloud.configured = true;
+          state.cloud.connected = false;
+          state.cloud.lastError = {
+            kind: 'network',
+            code: '',
+            msg: 'La librería supabase-js no cargó desde cdn.jsdelivr.net',
+            title: 'No cargó la librería de Supabase',
+            explanation: 'El navegador no pudo descargar el componente de conexión. Revisa tu internet, desactiva bloqueadores de anuncios/antivirus web para esta página y recarga (F5). Mientras tanto trabajas en modo local.',
+            showSqlHelper: false
+          };
+          updateCloudUI();
+          updateSaveBadge('Error de conexión nube', false);
+          return;
+        }
+
         try {
           supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey, {
-            auth: { persistSession: true, autoRefreshToken: true }
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
           });
           state.cloud.configured = true;
 
           const { data, error } = await supabaseClient.auth.getSession();
           if (error) throw error;
 
-          if (data?.session?.user) {
-            let activeUser = data.session.user;
-            const { data: userCheck, error: userErr } = await supabaseClient.auth.getUser();
-            if (userErr) {
-              const { data: refData, error: refErr } = await supabaseClient.auth.refreshSession();
-              if (refErr || !refData?.session?.user) {
-                state.cloud.connected = false;
-                state.cloud.user = null;
-                updateCloudUI();
-                if (openLoginIfNeeded && !state.cloud.offlineBypass) showAuthOverlay();
-                return;
-              }
-              activeUser = refData.session.user;
-            } else if (userCheck?.user) {
-              activeUser = userCheck.user;
-            }
-
-            state.cloud.connected = true;
-            state.cloud.user = activeUser;
-            state.cloud.offlineBypass = false;
-            hideAuthOverlay();
-            updateCloudUI();
-            await fetchOrdersFromCloud(false);
-          } else {
+          if (!data?.session?.user) {
             state.cloud.connected = false;
             state.cloud.user = null;
             updateCloudUI();
-            if (openLoginIfNeeded && !state.cloud.offlineBypass) {
-              showAuthOverlay();
-            }
+            if (openLoginIfNeeded && !state.cloud.offlineBypass) showAuthOverlay();
+            return;
           }
+
+          let activeUser = data.session.user;
+          const { data: userCheck, error: userErr } = await supabaseClient.auth.getUser();
+
+          if (userErr) {
+            const info = classifySupabaseError(userErr);
+            if (info.kind === 'network') {
+              // Sin internet: se conserva la sesión y los cambios quedan en cola
+              state.cloud.connected = true;
+              state.cloud.user = activeUser;
+              handleCloudError(userErr);
+              return;
+            }
+            const { data: refData, error: refErr } = await supabaseClient.auth.refreshSession();
+            if (refErr || !refData?.session?.user) {
+              state.cloud.connected = false;
+              state.cloud.user = null;
+              if (refErr && classifySupabaseError(refErr).kind === 'key') {
+                state.cloud.lastError = classifySupabaseError(refErr);
+              }
+              updateCloudUI();
+              if (openLoginIfNeeded && !state.cloud.offlineBypass) showAuthOverlay();
+              return;
+            }
+            activeUser = refData.session.user;
+          } else if (userCheck?.user) {
+            activeUser = userCheck.user;
+          }
+
+          state.cloud.connected = true;
+          state.cloud.user = activeUser;
+          state.cloud.offlineBypass = false;
+          hideAuthOverlay();
+          updateCloudUI();
+          await fetchOrdersFromCloud(false);
         } catch (err) {
           console.error('Error iniciando cliente Supabase:', err);
           state.cloud.configured = true;
           state.cloud.connected = false;
+          state.cloud.lastError = classifySupabaseError(err);
           updateCloudUI();
-          showToast('No se pudo conectar con Supabase. Revisa tu Project URL y tu llave pública.', 'danger');
+          updateSaveBadge('Error de conexión nube', false);
+          showToast(`${state.cloud.lastError.title}. Abre "Revisar Nube" para ver la solución.`, 'danger');
         }
       }
 
       async function handleCloudLogin(email, password) {
         if (!supabaseClient) {
-          showAuthOverlay('Primero configura tu Project URL y llave pública de Supabase.');
+          showAuthOverlay(state.cloud.lastError
+            ? `${state.cloud.lastError.title}. Pulsa "Cambiar llaves Supabase" para revisarlo.`
+            : 'Primero configura tu Project URL y llave pública de Supabase.');
           return;
         }
         const btn = document.getElementById('btnAuthSubmit');
@@ -1778,20 +2035,230 @@ with check (true);</pre>
           state.cloud.connected = true;
           state.cloud.user = data.user;
           state.cloud.offlineBypass = false;
+          clearCloudError();
           hideAuthOverlay();
           updateCloudUI();
           showToast(`Bienvenido, ${data.user.email}`, 'success');
           await fetchOrdersFromCloud(true);
         } catch (err) {
           console.error('Error de inicio de sesión:', err);
-          const msg = /invalid login/i.test(err?.message || '')
-            ? 'Correo o contraseña incorrectos. Verifica el usuario creado en el Paso 4 de Supabase.'
-            : 'No se pudo iniciar sesión. Verifica tu conexión o las llaves de Supabase.';
+          const raw = `${err?.code || ''} ${err?.message || ''}`;
+          let msg;
+          if (/invalid login|invalid_credentials/i.test(raw)) {
+            msg = 'Correo o contraseña incorrectos. Verifica el usuario creado en Supabase → Authentication → Users.';
+          } else if (/email not confirmed|email_not_confirmed/i.test(raw)) {
+            msg = 'El correo del usuario no está confirmado. En Supabase → Authentication → Users abre el usuario y confírmalo (o créalo con "Auto Confirm User").';
+          } else {
+            const info = classifySupabaseError(err);
+            msg = `${info.title}. ${info.explanation}`;
+          }
           showAuthOverlay(msg);
         } finally {
           if (btn) {
             btn.disabled = false;
             btn.textContent = 'Ingresar al Taller';
+          }
+        }
+      }
+
+      /* ---------- Prueba de conexión paso a paso (muestra la causa exacta) ---------- */
+      async function runCloudDiagnostics() {
+        const box = document.getElementById('cloudTestResults');
+        const btn = document.getElementById('btnCloudRunTest');
+        if (!box) return;
+
+        const steps = [];
+        const icons = { ok: '✅', warn: '⚠️', fail: '❌', run: '⏳' };
+        const render = () => {
+          box.innerHTML = steps.map(s => `
+            <div class="flex items-start gap-2">
+              <span class="shrink-0">${icons[s.status]}</span>
+              <div class="min-w-0">
+                <div class="font-semibold text-[#13294B]">${escapeHTML(s.label)}</div>
+                ${s.detail ? `<div class="text-[11px] text-slate-600 leading-relaxed break-words">${escapeHTML(s.detail)}</div>` : ''}
+              </div>
+            </div>
+          `).join('');
+        };
+        const add = (status, label, detail = '') => {
+          const step = { status, label, detail };
+          steps.push(step);
+          render();
+          return step;
+        };
+        const update = (step, status, detail = '') => {
+          step.status = status;
+          step.detail = detail;
+          render();
+        };
+
+        box.classList.remove('hidden');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '⏳ Probando conexión...';
+        }
+
+        let firstFailure = null;
+        let completed = false;
+        const fail = (step, errOrInfo) => {
+          const info = errOrInfo?.title ? errOrInfo : classifySupabaseError(errOrInfo);
+          update(step, 'fail', `${info.title}. ${info.explanation}${info.msg ? ' (Detalle: ' + info.msg + ')' : ''}`);
+          if (!firstFailure) firstFailure = info;
+        };
+
+        try {
+          const stored = getStoredSupabaseConfig();
+          const formUrl = document.getElementById('inputSupabaseUrl')?.value || '';
+          const formKey = document.getElementById('inputSupabaseKey')?.value || '';
+          const formVisible = !document.getElementById('cloudKeysForm')?.classList.contains('hidden');
+          const useForm = formVisible && formUrl.trim() && formKey.trim();
+          const url = sanitizeSupabaseUrl(useForm ? formUrl : stored?.url);
+          const key = sanitizeSupabaseKey(useForm ? formKey : stored?.anonKey);
+          const testingStored = Boolean(stored && stored.url === url && stored.anonKey === key);
+
+          // 1) Librería
+          const sLib = add('run', 'Componente de conexión (supabase-js)');
+          if (typeof window.supabase === 'undefined') {
+            update(sLib, 'fail', 'No cargó desde internet. Revisa tu conexión o bloqueadores y recarga la página (F5).');
+            return;
+          }
+          update(sLib, 'ok', 'Cargado correctamente.');
+
+          // 2) Formato de llaves
+          const sFmt = add('run', 'Formato de Project URL y llave pública');
+          if (!url || !key) {
+            update(sFmt, 'fail', 'Pega tu Project URL y tu llave pública en el formulario de abajo.');
+            return;
+          }
+          const urlCheck = inspectSupabaseUrl(url);
+          const keyCheck = inspectSupabaseKey(key, url);
+          if (!urlCheck.ok || !keyCheck.ok) {
+            update(sFmt, 'fail', [urlCheck.ok ? '' : urlCheck.msg, keyCheck.ok ? '' : keyCheck.msg].filter(Boolean).join(' '));
+            return;
+          }
+          update(sFmt, urlCheck.warn ? 'warn' : 'ok',
+            urlCheck.warn || `URL válida · llave ${keyCheck.type === 'publishable' ? 'Publishable' : 'anon public'} correcta.`);
+
+          // 3) Servidor y llave
+          const sSrv = add('run', 'Respuesta del servidor Supabase');
+          let settings = null;
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 12000);
+            const resp = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key }, signal: ctrl.signal });
+            clearTimeout(timer);
+            let body = null;
+            try { body = await resp.json(); } catch (_) {}
+            if (!resp.ok) {
+              fail(sSrv, { code: String(resp.status), message: body?.message || body?.msg || body?.error || `HTTP ${resp.status}` });
+              return;
+            }
+            settings = body;
+            update(sSrv, 'ok', 'El proyecto está activo y aceptó la llave.');
+          } catch (err) {
+            fail(sSrv, err);
+            return;
+          }
+
+          // 3b) Seguridad: registro público
+          if (settings && settings.disable_signup === false) {
+            add('warn', 'Registro público de usuarios ACTIVADO',
+              'Cualquier persona con tu enlace podría crearse una cuenta y ver las órdenes (cédulas, teléfonos). En Supabase → Authentication → Sign In / Providers desactiva "Allow new users to sign up". Tu usuario del taller seguirá funcionando.');
+          }
+
+          if (!testingStored) {
+            add('warn', 'Llaves aún sin guardar', 'Pulsa "Guardar y Conectar" para probar también la sesión, la tabla y las fotos.');
+            return;
+          }
+
+          // 4) Sesión
+          const sSes = add('run', 'Sesión del taller');
+          if (!supabaseClient) {
+            update(sSes, 'fail', 'El cliente no se inicializó. Pulsa "Guardar y Conectar" de nuevo.');
+            return;
+          }
+          const { data: sesData } = await supabaseClient.auth.getSession();
+          if (!sesData?.session?.user) {
+            update(sSes, 'fail', 'No has iniciado sesión. Cierra esta ventana e ingresa con el correo y contraseña del taller.');
+            return;
+          }
+          update(sSes, 'ok', `Sesión activa: ${sesData.session.user.email || 'usuario del taller'}.`);
+
+          // 5) Lectura de la tabla
+          const sRead = add('run', `Lectura de la tabla "${SUPABASE_TABLE}"`);
+          const readRes = await runWithSessionRetry(() =>
+            supabaseClient.from(SUPABASE_TABLE).select('id, order_number, plate, client_name, status, data, updated_at').limit(1)
+          );
+          if (readRes.error) {
+            fail(sRead, readRes.error);
+          } else {
+            const countRes = await supabaseClient.from(SUPABASE_TABLE).select('id', { count: 'exact', head: true });
+            update(sRead, 'ok', `Tabla correcta · ${countRes.count ?? '?'} orden(es) guardadas en la nube.`);
+
+            // 6) Escritura de prueba
+            const sWrite = add('run', 'Permiso de escritura (registro de prueba)');
+            const diagId = '__diagnostico_conexion__';
+            const upRes = await runWithSessionRetry(() =>
+              supabaseClient.from(SUPABASE_TABLE).upsert({
+                id: diagId, order_number: 'DIAG', plate: '', client_name: '', status: 'DIAG',
+                data: { diagnostic: true }, updated_at: new Date().toISOString()
+              }, { onConflict: 'id' })
+            );
+            if (upRes.error) {
+              fail(sWrite, upRes.error);
+            } else {
+              const delRes = await supabaseClient.from(SUPABASE_TABLE).delete().eq('id', diagId);
+              if (delRes.error) fail(sWrite, delRes.error);
+              else update(sWrite, 'ok', 'Puede guardar y eliminar órdenes.');
+            }
+          }
+
+          // 7) Fotos (Storage)
+          const sPhoto = add('run', `Almacenamiento de fotos (bucket "${SUPABASE_BUCKET}")`);
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = 2;
+            canvas.height = 2;
+            const testBlob = dataUrlToBlob(canvas.toDataURL('image/jpeg', 0.5));
+            const testPath = `__diagnostico__/prueba_${Date.now()}.jpg`;
+            const { error: upErr } = await supabaseClient.storage.from(SUPABASE_BUCKET)
+              .upload(testPath, testBlob, { contentType: 'image/jpeg', upsert: true });
+            if (upErr) throw upErr;
+            const { data: pub } = supabaseClient.storage.from(SUPABASE_BUCKET).getPublicUrl(testPath);
+            let isPublic = false;
+            try {
+              const r = await fetch(pub.publicUrl, { cache: 'no-store' });
+              isPublic = r.ok;
+            } catch (_) {}
+            await supabaseClient.storage.from(SUPABASE_BUCKET).remove([testPath]);
+            photoBucketUnavailable = false;
+            if (isPublic) {
+              update(sPhoto, 'ok', 'Las fotos suben y se pueden ver en los reportes PDF.');
+            } else {
+              update(sPhoto, 'warn', 'Las fotos suben, pero el bucket no es público y no se verán en los PDF. Ejecuta el SQL de abajo (lo marca como público).');
+              if (!firstFailure) firstFailure = { ...classifySupabaseError({ message: 'Bucket not found' }), title: 'El bucket de fotos no es público' };
+            }
+          } catch (err) {
+            photoBucketUnavailable = true;
+            fail(sPhoto, err);
+          }
+          completed = true;
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '🩺 Probar conexión paso a paso';
+          }
+          if (firstFailure) {
+            state.cloud.lastError = firstFailure;
+            updateCloudUI();
+            if (state.cloud.connected) updateSaveBadge('Error de conexión nube', false);
+          } else if (completed && steps.every(s => s.status !== 'fail')) {
+            if (state.cloud.connected) {
+              clearCloudError();
+              updateCloudUI();
+              add('ok', 'Todo listo', 'La nube funciona. Subiendo cambios pendientes...');
+              fetchOrdersFromCloud(false);
+            }
           }
         }
       }
@@ -1984,7 +2451,7 @@ with check (true);</pre>
         listEl.querySelectorAll('[data-select-order]').forEach(btn => {
           btn.addEventListener('click', () => {
             state.activeOrderId = btn.getAttribute('data-select-order');
-            saveToStorageImmediate();
+            saveToStorageImmediate(true);
             renderAll();
             toggleMobileSidebar(false);
           });
@@ -2771,6 +3238,269 @@ with check (true);</pre>
             if (key === 'plate') {
               evaluateRepeatCustomerLookup(mount, order, { type: 'plate', value: order.vehicle.plate });
             }
+          });
+        });
+
+        // Botones de documentos y accesos rápidos de la Orden de Servicio
+        document.getElementById('btnPreviewOrderDoc')?.addEventListener('click', () => openDocumentPreviewModal('order', order));
+        document.getElementById('btnDirectExportOrderPDF')?.addEventListener('click', () => exportDocumentPDFDirectly('order', order));
+        document.getElementById('btnPreviewAdminDoc')?.addEventListener('click', () => openDocumentPreviewModal('admin', order));
+        document.getElementById('btnDirectExportAdminPDF')?.addEventListener('click', () => exportDocumentPDFDirectly('admin', order));
+        mount.querySelectorAll('[data-jump-tab]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.activeTab = btn.getAttribute('data-jump-tab');
+            renderActiveOrderShell();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+        });
+      }
+
+      /* =========================================================================
+         11. PESTAÑA 2: COTIZACIÓN / PRESUPUESTO (CON CONTROL DE MARGEN)
+         ========================================================================= */
+      function renderTabQuote(mount, order) {
+        const fin = computeOrderFinancials(order);
+        const inputCls = 'w-full px-2.5 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none';
+        const numCls = 'w-full px-2 py-1.5 text-right text-xs sm:text-sm font-semibold border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none';
+        const marginHTML = (pct) => pct !== null
+          ? `<span class="${pct < MIN_PARTS_MARGIN ? 'text-[#EB3C7D]' : 'text-emerald-600'}">${pct.toFixed(1)}%</span>`
+          : '—';
+
+        mount.innerHTML = `
+          <div class="space-y-5">
+            <!-- Cabecera y Acciones de Cotización -->
+            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div class="flex flex-wrap items-end gap-4">
+                <div>
+                  <h2 class="font-display font-bold text-base text-[#13294B]">Cotización / Presupuesto al Cliente</h2>
+                  <p class="text-xs text-slate-500 mt-0.5">Precios de venta con IVA incluido. Los costos internos nunca aparecen en el documento del cliente.</p>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vigencia (días)</label>
+                  <input type="number" min="1" max="90" data-quote-field="validityDays" value="${escapeHTML(order.quote.validityDays || 15)}"
+                    class="w-20 px-2 py-1.5 text-sm text-center font-bold border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="btnPreviewQuoteDoc"
+                  class="px-3.5 py-2 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white font-display font-bold text-xs shadow transition">
+                  Vista Previa Presupuesto
+                </button>
+                <button type="button" id="btnExportQuotePDF"
+                  class="px-3.5 py-2 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-xs shadow transition">
+                  Exportar Presupuesto PDF
+                </button>
+                <button type="button" id="btnSendQuoteWA"
+                  class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-xs shadow transition">
+                  Enviar por WhatsApp
+                </button>
+              </div>
+            </div>
+
+            <!-- Alerta crítica de margen < 20% -->
+            <div id="quoteMarginAlertBanner" class="${fin.isMarginAlert ? '' : 'hidden'} alert-margin-pulse rounded-2xl bg-rose-50 border-2 border-[#EB3C7D] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="text-xs sm:text-sm text-[#13294B]">
+                <strong class="text-[#EB3C7D]">⚠️ Margen bruto de repuestos en <span id="alertMarginPctText">${fin.partsMarginPct !== null ? fin.partsMarginPct.toFixed(1) : '0.0'}%</span></strong>
+                · La meta mínima del taller es ${MIN_PARTS_MARGIN}%.
+              </div>
+              <button type="button" id="btnAutoFix25Parts"
+                class="shrink-0 px-3.5 py-2 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-xs shadow transition">
+                Ajustar todos al 25% de margen
+              </button>
+            </div>
+
+            <!-- Mano de Obra -->
+            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden">
+              <div class="px-4 sm:px-5 py-3.5 bg-[#13294B] text-white flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-display font-bold text-sm uppercase">Mano de Obra (hasta ${MAX_LABOR_ROWS} servicios)</h3>
+                <span class="text-xs text-slate-300">Elige un servicio frecuente o escribe uno propio</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs sm:text-sm min-w-[900px]">
+                  <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[11px] uppercase border-b border-[#E9ECEF]">
+                    <tr>
+                      <th class="px-3 py-2.5 text-center w-10">#</th>
+                      <th class="px-3 py-2.5 text-left w-56">Servicio frecuente</th>
+                      <th class="px-3 py-2.5 text-left">Descripción del trabajo</th>
+                      <th class="px-3 py-2.5 text-center w-20">Horas</th>
+                      <th class="px-3 py-2.5 text-right w-36">Precio (IVA inc.)</th>
+                      <th class="px-3 py-2.5 text-right w-32">Base sin IVA</th>
+                      <th class="px-3 py-2.5 text-center w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${fin.laborRows.map((row, idx) => `
+                      <tr>
+                        <td class="px-3 py-2 text-center font-bold text-[#13294B]">${idx + 1}</td>
+                        <td class="px-3 py-2">
+                          <select data-labor-catalog="${idx}"
+                            class="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-600 focus:ring-2 focus:ring-[#13294B] focus:outline-none">
+                            <option value="">— Tabulador —</option>
+                            ${LABOR_CATALOG.map((c, cIdx) => `<option value="${cIdx}">${escapeHTML(c.label)} · ${formatCOP(c.suggestedSale)}</option>`).join('')}
+                          </select>
+                        </td>
+                        <td class="px-3 py-2">
+                          <input type="text" data-labor-idx="${idx}" data-labor-field="description" value="${escapeHTML(row.description)}" placeholder="Describe el trabajo..." class="${inputCls}" />
+                        </td>
+                        <td class="px-3 py-2">
+                          <input type="number" min="0" step="0.5" data-labor-idx="${idx}" data-labor-field="hours" value="${row.hours || ''}" class="${numCls} text-center" />
+                        </td>
+                        <td class="px-3 py-2">
+                          <input type="number" min="0" step="1000" data-labor-idx="${idx}" data-labor-field="salePrice" value="${row.salePrice || ''}" placeholder="0" class="${numCls}" />
+                        </td>
+                        <td class="px-3 py-2 text-right text-slate-500" data-labor-base="${idx}">${formatCOP(row.saleBeforeIva)}</td>
+                        <td class="px-3 py-2 text-center">
+                          <button type="button" data-clear-labor="${idx}" title="Limpiar fila" class="p-1.5 text-slate-400 hover:text-[#EB3C7D] transition">✕</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Repuestos -->
+            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden">
+              <div class="px-4 sm:px-5 py-3.5 bg-[#13294B] text-white flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-display font-bold text-sm uppercase">Repuestos e Insumos (hasta ${MAX_PARTS_ROWS} espacios)</h3>
+                <button type="button" id="btnSyncQuoteToReq"
+                  class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-display font-bold text-xs transition">
+                  Enviar repuestos a Requisición →
+                </button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs sm:text-sm min-w-[1120px]">
+                  <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[11px] uppercase border-b border-[#E9ECEF]">
+                    <tr>
+                      <th class="px-2 py-2.5 text-center w-8">#</th>
+                      <th class="px-2 py-2.5 text-center w-16">Cant.</th>
+                      <th class="px-2 py-2.5 text-left">Descripción</th>
+                      <th class="px-2 py-2.5 text-left w-40">Marca / Ref.</th>
+                      <th class="px-2 py-2.5 text-right w-32">Costo unit. (IVA inc.)</th>
+                      <th class="px-2 py-2.5 text-right w-32">Venta unit. (IVA inc.)</th>
+                      <th class="px-2 py-2.5 text-center w-16"></th>
+                      <th class="px-2 py-2.5 text-right w-28">Total venta</th>
+                      <th class="px-2 py-2.5 text-center w-20">Margen</th>
+                      <th class="px-2 py-2.5 text-center w-8"></th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${fin.partRows.map((row, idx) => `
+                      <tr>
+                        <td class="px-2 py-2 text-center font-bold text-[#13294B]">${idx + 1}</td>
+                        <td class="px-2 py-2">
+                          <input type="number" min="0" step="1" data-part-idx="${idx}" data-part-field="qty" value="${order.quote.parts[idx].qty || ''}" class="${numCls} text-center" />
+                        </td>
+                        <td class="px-2 py-2">
+                          <input type="text" data-part-idx="${idx}" data-part-field="description" value="${escapeHTML(row.description)}" placeholder="Repuesto o insumo..." class="${inputCls}" />
+                        </td>
+                        <td class="px-2 py-2">
+                          <input type="text" data-part-idx="${idx}" data-part-field="brandRef" value="${escapeHTML(row.brandRef)}" placeholder="Marca / Ref." class="${inputCls}" />
+                        </td>
+                        <td class="px-2 py-2">
+                          <input type="number" min="0" step="500" data-part-idx="${idx}" data-part-field="unitCost" value="${row.unitCost || ''}" placeholder="0" class="${numCls}" />
+                        </td>
+                        <td class="px-2 py-2">
+                          <input type="number" min="0" step="500" data-part-idx="${idx}" data-part-field="unitSale" value="${row.unitSale || ''}" placeholder="0" class="${numCls}" />
+                        </td>
+                        <td class="px-2 py-2 text-center">
+                          <button type="button" data-part-suggest="${idx}" title="Calcular precio de venta con 25% de margen bruto"
+                            class="px-2 py-1 rounded-lg bg-[#FDE8F2] hover:bg-pink-200 text-[#EB3C7D] font-display font-bold text-[10px] transition">+25%</button>
+                        </td>
+                        <td class="px-2 py-2 text-right font-display font-bold text-[#13294B]" data-part-total="${idx}">${formatCOP(row.rowTotalSale)}</td>
+                        <td class="px-2 py-2 text-center font-bold" data-part-margin="${idx}">${marginHTML(row.rowMarginPct)}</td>
+                        <td class="px-2 py-2 text-center">
+                          <button type="button" data-clear-part="${idx}" title="Limpiar fila" class="p-1.5 text-slate-400 hover:text-[#EB3C7D] transition">✕</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Resúmenes: interno (rentabilidad) y cliente (liquidación) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h3 class="font-display font-bold text-sm text-[#13294B] uppercase">Panel Interno de Rentabilidad</h3>
+                  <span id="internalMarginPill" class="px-3 py-1 rounded-full text-xs font-display font-extrabold ${fin.isMarginAlert ? 'bg-[#EB3C7D] text-white' : 'bg-emerald-100 text-emerald-800'}">
+                    Margen Repuestos: ${fin.partsMarginPct !== null ? fin.partsMarginPct.toFixed(1) + '%' : '—'}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400 -mt-1">Solo para el taller · no aparece en el presupuesto del cliente.</p>
+                <div class="text-sm space-y-1.5">
+                  <div class="flex justify-between text-slate-600"><span>Costo repuestos (IVA inc.)</span><strong id="intPartsCost">${formatCOP(fin.partsTotalCost)}</strong></div>
+                  <div class="flex justify-between text-slate-600"><span>Venta repuestos (IVA inc.)</span><strong id="intPartsSale">${formatCOP(fin.partsTotalSale)}</strong></div>
+                  <div class="flex justify-between text-emerald-700"><span>Utilidad bruta repuestos</span><strong id="intPartsProfit">${formatCOP(fin.partsProfit)}</strong></div>
+                  <div class="flex justify-between text-slate-600"><span>Mano de obra (IVA inc.)</span><strong id="intLaborSale">${formatCOP(fin.laborTotalSale)}</strong></div>
+                  <div class="flex justify-between pt-2 mt-1 border-t border-slate-200 text-[#13294B] font-display font-extrabold"><span>Utilidad bruta total</span><span id="intGrandProfit">${formatCOP(fin.grandProfit)}</span></div>
+                </div>
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <button type="button" id="btnQuotePreviewAdmin"
+                    class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#13294B] font-display font-bold text-xs shadow transition">
+                    Vista Previa Informe Admin
+                  </button>
+                  <button type="button" id="btnQuoteExportAdminPDF"
+                    class="px-3.5 py-2 rounded-xl bg-[#0C1B33] hover:bg-[#1E3A68] text-amber-300 font-display font-bold text-xs shadow transition">
+                    Informe Admin PDF
+                  </button>
+                </div>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 space-y-3">
+                <h3 class="font-display font-bold text-sm text-[#13294B] uppercase">Liquidación al Cliente (IVA 19%)</h3>
+                <div class="text-sm space-y-1.5">
+                  <div class="flex justify-between text-slate-600"><span>Base mano de obra (sin IVA)</span><strong id="cliLaborBase">${formatCOP(fin.subtotalLaborBeforeIva)}</strong></div>
+                  <div class="flex justify-between text-slate-600"><span>Base repuestos (sin IVA)</span><strong id="cliPartsBase">${formatCOP(fin.subtotalPartsBeforeIva)}</strong></div>
+                  <div class="flex justify-between pt-1.5 border-t border-slate-200 text-[#13294B] font-semibold"><span>Subtotal antes de IVA</span><strong id="cliSubBeforeIva">${formatCOP(fin.subtotalGeneralBeforeIva)}</strong></div>
+                  <div class="flex justify-between text-slate-600"><span>IVA (19%)</span><strong id="cliIvaAmount">${formatCOP(fin.ivaAmount)}</strong></div>
+                </div>
+                <div class="bg-[#13294B] text-white rounded-xl px-4 py-3 flex items-center justify-between border-b-4 border-[#EB3C7D]">
+                  <span class="font-display font-extrabold text-sm">TOTAL A PAGAR</span>
+                  <span id="cliGrandTotal" class="font-display font-extrabold text-xl">${formatCOP(fin.grandTotalSale)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        mount.querySelectorAll('[data-quote-field]').forEach(el => {
+          el.addEventListener('input', () => {
+            const val = Math.round(parseNum(el.value));
+            order.quote[el.getAttribute('data-quote-field')] = val > 0 ? val : 15;
+            scheduleSave();
+          });
+        });
+
+        // Listeners Mano de Obra
+        mount.querySelectorAll('[data-labor-idx]').forEach(input => {
+          input.addEventListener('input', () => {
+            const idx = parseInt(input.getAttribute('data-labor-idx'), 10);
+            const field = input.getAttribute('data-labor-field');
+            order.quote.labor[idx][field] = field === 'description' ? input.value : parseNum(input.value);
+            scheduleSave();
+            refreshQuoteSummaryDOM(order);
+            updateLiveHeaderAndSidebar(order);
+          });
+        });
+
+        // Tabulador de servicios frecuentes
+        mount.querySelectorAll('[data-labor-catalog]').forEach(sel => {
+          sel.addEventListener('change', () => {
+            const idx = parseInt(sel.getAttribute('data-labor-catalog'), 10);
+            const item = LABOR_CATALOG[parseInt(sel.value, 10)];
+            if (!item) return;
+            order.quote.labor[idx] = {
+              ...order.quote.labor[idx],
+              description: item.desc,
+              hours: item.hours,
+              salePrice: item.suggestedSale
+            };
+            scheduleSave();
+            renderTabQuote(mount, order);
+            updateLiveHeaderAndSidebar(order);
+            showToast(`Servicio cargado: ${item.label}`, 'success');
           });
         });
 
@@ -4008,7 +4738,7 @@ with check (true);</pre>
                   </div>
                   <div>• <strong>Garantía:</strong> 3 meses o 5.000 km en mano de obra y repuestos suministrados.</div>
                   <div>• <strong>Calidad:</strong> Repuestos certificados y entrega de piezas reemplazadas.</div>
-                  <div>• <strong>Moneda y Validez:</strong> Precios en Pesos Colombianos (COP) · Validez 15 días.</div>
+                  <div>• <strong>Moneda y Validez:</strong> Precios en Pesos Colombianos (COP) · Validez ${order.quote.validityDays || 15} días.</div>
                   <div style="margin-top:10px; padding:8px 10px; background:#FDE8F2; border-left:4px solid #EB3C7D; border-radius:6px; color:#13294B; font-weight:600;">
                     ¡Gracias por confiar su vehículo a TuMecanico.shop!
                   </div>
@@ -4846,7 +5576,13 @@ with check (true);</pre>
             if (!Array.isArray(list) || list.length === 0) {
               throw new Error('Formato JSON inválido');
             }
-            state.orders = list.map(normalizeLoadedOrder);
+            state.orders = list.map(raw => {
+              const o = normalizeLoadedOrder(raw);
+              delete o._cloudSyncedAt;
+              delete o._isSample;
+              if (!o.updatedAt) o.updatedAt = new Date().toISOString();
+              return o;
+            });
             state.activeOrderId = state.orders[0].id;
             state.activeTab = 'os';
             saveToStorageImmediate(true);
@@ -4899,6 +5635,33 @@ with check (true);</pre>
             openCloudModal();
           }
         });
+        document.getElementById('btnCloudRunTest')?.addEventListener('click', runCloudDiagnostics);
+        document.getElementById('btnToggleSqlSection')?.addEventListener('click', () => {
+          const sec = document.getElementById('cloudDiagSqlSection');
+          const chev = document.getElementById('sqlSectionChevron');
+          if (!sec) return;
+          sec.classList.toggle('hidden');
+          if (chev) chev.textContent = sec.classList.contains('hidden') ? '▾' : '▴';
+        });
+
+        // Sincronización automática: al volver internet y al regresar a la pestaña
+        window.addEventListener('online', () => {
+          if (state.cloud.connected) {
+            showToast('Internet restablecido. Sincronizando con la nube...', 'info');
+            fetchOrdersFromCloud(false);
+          }
+        });
+        window.addEventListener('offline', () => {
+          if (state.cloud.connected) updateSaveBadge('Sin internet · cambios en cola', false);
+        });
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState !== 'visible' || !state.cloud.connected) return;
+          if (Date.now() - lastCloudPullAt < 60000) return;
+          const ae = document.activeElement;
+          if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+          fetchOrdersFromCloud(false);
+        });
+
         document.getElementById('btnCopyRepairSql')?.addEventListener('click', async () => {
           const sqlText = document.getElementById('cloudRepairSqlCode')?.textContent || '';
           try {
@@ -4909,7 +5672,7 @@ with check (true);</pre>
           }
         });
         document.getElementById('btnOpenCloudModal')?.addEventListener('click', () => {
-          if (state.cloud.configured && !state.cloud.connected && state.cloud.offlineBypass) {
+          if (state.cloud.configured && !state.cloud.connected && supabaseClient && (state.cloud.offlineBypass || !state.cloud.lastError)) {
             showAuthOverlay();
           } else {
             openCloudModal();
@@ -4943,16 +5706,24 @@ with check (true);</pre>
 
         document.getElementById('cloudKeysForm')?.addEventListener('submit', async (e) => {
           e.preventDefault();
-          const url = document.getElementById('inputSupabaseUrl')?.value || '';
-          const key = document.getElementById('inputSupabaseKey')?.value || '';
-          if (!/^https?:\/\/.+/i.test(url.trim()) || key.trim().length < 20) {
-            showToast('Verifica que la Project URL empiece por https:// y que la llave pública esté completa.', 'warning');
+          const urlInput = document.getElementById('inputSupabaseUrl');
+          const url = sanitizeSupabaseUrl(urlInput?.value || '');
+          const key = sanitizeSupabaseKey(document.getElementById('inputSupabaseKey')?.value || '');
+          if (urlInput) urlInput.value = url;
+          const urlCheck = inspectSupabaseUrl(url);
+          const keyCheck = inspectSupabaseKey(key, url);
+          if (!urlCheck.ok || !keyCheck.ok) {
+            showToast(!urlCheck.ok ? urlCheck.msg : keyCheck.msg, 'warning');
             return;
           }
           saveSupabaseConfig(url, key);
           state.cloud.offlineBypass = false;
+          state.cloud.lastError = null;
           closeCloudModal();
           await initSupabaseConnection(true);
+          if (state.cloud.connected && !state.cloud.lastError) {
+            showToast('Conectado a Supabase correctamente.', 'success');
+          }
         });
 
         document.getElementById('authLoginForm')?.addEventListener('submit', async (e) => {
