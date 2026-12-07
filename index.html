@@ -49,6 +49,9 @@
   <!-- Cliente Oficial de Supabase v2 (Base de datos en la nube, Auth y Storage de fotos) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
+  <!-- Chart.js para los gráficos del Panel Administrativo -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
   <style>
     /* Estilos institucionales base */
     body {
@@ -186,6 +189,14 @@
           <span id="cloudBtnLabel" class="hidden sm:inline">Conectar Nube</span>
         </button>
 
+        <button id="btnOpenAdminPanel" type="button" title="Panel Administrativo (protegido con contraseña)"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition border border-white/15">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+          </svg>
+          <span class="hidden lg:inline">Panel Admin</span>
+        </button>
+
         <button id="btnExportJSON" type="button" title="Exportar respaldo JSON de todas las órdenes"
           class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -208,7 +219,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
           </svg>
-          <span>Nueva Orden</span>
+          <span>Nueva Cotización</span>
         </button>
       </div>
     </div>
@@ -266,7 +277,7 @@
       <div class="p-3 border-t border-[#E9ECEF] bg-[#F4F6F9] space-y-2">
         <button id="btnNewOrderSide" type="button"
           class="w-full py-2.5 px-4 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white font-display font-bold text-xs flex items-center justify-center gap-2 transition shadow-sm">
-          <span>+ Crear Nueva Orden de Servicio</span>
+          <span>+ Nueva Cotización</span>
         </button>
         <div class="flex sm:hidden gap-2">
           <button id="btnExportJSONMobile" type="button"
@@ -608,6 +619,140 @@ notify pgrst, 'reload schema';</pre>
     </div>
   </div>
 
+  <!-- ==================== MODAL DE FECHAS DEL CICLO DE LA ORDEN (APROBACIÓN / CIERRE) ==================== -->
+  <div id="statusDateModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#13294B]/70 backdrop-blur-xs p-4" role="dialog" aria-modal="true" aria-labelledby="statusDateModalTitle">
+    <form id="statusDateModalForm" class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E9ECEF] overflow-hidden">
+      <div class="bg-[#13294B] text-white px-5 py-3.5 border-b-4 border-[#EB3C7D]">
+        <h3 id="statusDateModalTitle" class="font-display font-bold text-base"></h3>
+      </div>
+      <div class="p-5 space-y-4">
+        <p id="statusDateModalMessage" class="text-sm text-slate-600 leading-relaxed"></p>
+        <div id="statusDateModalFields" class="space-y-3"></div>
+        <p id="statusDateModalError" class="hidden text-xs font-semibold text-[#dc3c3d] bg-red-50 border border-red-100 rounded-lg px-3 py-2"></p>
+        <div class="flex gap-2 pt-1">
+          <button id="statusDateModalCancel" type="button" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+          <button id="statusDateModalConfirm" type="submit" class="flex-1 py-2.5 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white text-sm font-display font-bold shadow">Confirmar</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- ==================== PANEL ADMINISTRATIVO (PROTEGIDO CON CONTRASEÑA) ==================== -->
+  <div id="adminPanel" class="fixed inset-0 z-[45] hidden flex-col bg-[#F4F6F9] overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="adminPanelTitle">
+    <!-- Barra superior del panel -->
+    <div class="shrink-0 bg-[#13294B] text-white border-b-4 border-[#EB3C7D] shadow-md">
+      <div class="max-w-[1500px] mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          </span>
+          <div class="min-w-0">
+            <h2 id="adminPanelTitle" class="font-display font-extrabold text-base sm:text-lg leading-tight">Panel Administrativo</h2>
+            <p class="text-[11px] text-white/60">Ingresos, márgenes, costos fijos e inventario del taller</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="adminFilters" class="hidden flex-wrap items-center gap-2">
+            <label class="sr-only" for="adminPeriodSelect">Período</label>
+            <select id="adminPeriodSelect" class="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-[#EB3C7D]">
+              <option class="text-[#13294B]" value="month">Este mes</option>
+              <option class="text-[#13294B]" value="prev">Mes anterior</option>
+              <option class="text-[#13294B]" value="3m">Últimos 3 meses</option>
+              <option class="text-[#13294B]" value="ytd">Año en curso</option>
+              <option class="text-[#13294B]" value="all">Todo el historial</option>
+            </select>
+            <button id="btnAdminChangePwd" type="button" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition">Cambiar contraseña</button>
+            <button id="btnAdminLock" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+              Bloquear
+            </button>
+          </div>
+          <button id="btnAdminClose" type="button" aria-label="Cerrar panel administrativo" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-xs font-display font-bold transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            Salir
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto">
+      <!-- Pantalla de bloqueo -->
+      <div id="adminLockScreen" class="min-h-full flex items-center justify-center p-4">
+        <form id="adminLockForm" class="w-full max-w-sm bg-white rounded-2xl border border-[#E9ECEF] shadow-xl p-6 space-y-4" autocomplete="off">
+          <div class="text-center space-y-1">
+            <div class="mx-auto w-12 h-12 rounded-2xl bg-[#FDE8F2] text-[#EB3C7D] flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            </div>
+            <h3 id="adminLockTitle" class="font-display font-extrabold text-lg text-[#13294B]">Acceso restringido</h3>
+            <p id="adminLockSubtitle" class="text-xs text-slate-500">Ingresa la contraseña del panel administrativo.</p>
+          </div>
+          <div class="space-y-1.5">
+            <label for="adminPwdInput" class="block text-xs font-semibold text-[#13294B]">Contraseña</label>
+            <input id="adminPwdInput" type="password" autocomplete="current-password" required minlength="6" placeholder="••••••••"
+              class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+          </div>
+          <div id="adminPwdConfirmWrap" class="space-y-1.5 hidden">
+            <label for="adminPwdConfirm" class="block text-xs font-semibold text-[#13294B]">Confirmar contraseña</label>
+            <input id="adminPwdConfirm" type="password" autocomplete="new-password" minlength="6" placeholder="••••••••"
+              class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+          </div>
+          <p id="adminLockError" class="hidden text-xs font-semibold text-[#dc3c3d] bg-red-50 border border-red-100 rounded-lg px-3 py-2"></p>
+          <div id="adminLockCloudNote" class="hidden text-[11px] leading-snug rounded-lg px-3 py-2"></div>
+          <button id="adminLockSubmit" type="submit" class="w-full py-3 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-sm shadow-md transition disabled:opacity-50">
+            Entrar al panel
+          </button>
+          <p class="text-[11px] leading-snug text-slate-400 text-center">El panel se bloquea automáticamente al salir de él.</p>
+        </form>
+      </div>
+
+      <!-- Contenido del dashboard (se genera solo tras desbloquear) -->
+      <div id="adminDashboard" class="hidden max-w-[1500px] mx-auto p-3 sm:p-5 space-y-5"></div>
+    </div>
+
+    <!-- Diálogo SQL para activar el panel en Supabase -->
+    <div id="adminSqlDialog" class="absolute inset-0 z-20 hidden items-center justify-center bg-[#13294B]/60 p-4">
+      <div class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl p-5 sm:p-6 space-y-3 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h3 class="font-display font-extrabold text-base text-[#13294B]">Activar el panel en Supabase</h3>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+              Guarda la contraseña y los costos fijos en la nube para usarlos en todos tus equipos. Solo los correos de la lista
+              <b>administradores_panel</b> podrán abrir el panel o leer esos datos; los demás usuarios del taller quedan bloqueados.
+            </p>
+          </div>
+          <button id="btnAdminSqlClose" type="button" aria-label="Cerrar" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <ol class="text-xs text-slate-600 list-decimal pl-5 space-y-1">
+          <li>Copia el código, ábrelo en el <b>SQL Editor</b> de tu proyecto Supabase y pulsa <b>Run</b>.</li>
+          <li>Ya viene con tu correo de sesión como administrador. Para autorizar a otra persona, cambia el correo en la línea <code>insert into public.administradores_panel</code> y ejecútala de nuevo.</li>
+          <li>Vuelve a abrir el Panel Admin: quedará sincronizado.</li>
+        </ol>
+        <pre id="adminSqlCode" class="p-3 rounded-lg bg-[#13294B] text-emerald-300 font-mono text-[10.5px] overflow-x-auto max-h-72 leading-relaxed select-all"></pre>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnAdminSqlCopy" type="button" class="px-3 py-2 rounded-lg bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-xs transition">📋 Copiar SQL</button>
+          <a id="linkAdminSqlEditor" href="https://supabase.com/dashboard" target="_blank" rel="noopener" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-[#13294B] border border-slate-300 font-display font-bold text-xs transition">Abrir SQL Editor en Supabase ↗</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Diálogo cambio de contraseña -->
+    <div id="adminPwdDialog" class="absolute inset-0 z-10 hidden items-center justify-center bg-[#13294B]/60 p-4">
+      <form id="adminPwdDialogForm" class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 space-y-3" autocomplete="off">
+        <h3 class="font-display font-extrabold text-base text-[#13294B]">Cambiar contraseña del panel</h3>
+        <input id="adminPwdCurrent" type="password" required placeholder="Contraseña actual" autocomplete="current-password" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+        <input id="adminPwdNew" type="password" required minlength="6" placeholder="Nueva contraseña (mín. 6 caracteres)" autocomplete="new-password" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+        <input id="adminPwdNew2" type="password" required minlength="6" placeholder="Confirmar nueva contraseña" autocomplete="new-password" class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+        <p id="adminPwdDialogError" class="hidden text-xs font-semibold text-[#dc3c3d]"></p>
+        <div class="flex gap-2 pt-1">
+          <button id="btnAdminPwdCancel" type="button" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white text-sm font-display font-bold">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== TOASTS DE NOTIFICACIÓN ==================== -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-md w-[calc(100%-2.5rem)] pointer-events-none"></div>
 
@@ -669,6 +814,22 @@ notify pgrst, 'reload schema';</pre>
 
       const REQ_STATUS_LIST = ['Pendiente', 'Solicitado', 'Comprado', 'Recibido en Taller'];
 
+      // Persona que atendió al cliente
+      const ATTENDED_BY_OPTIONS = ['Pedro', 'Ronald', 'Otro'];
+
+      // Datos que necesita el contador para la factura electrónica
+      function getEInvoiceChecklist(order) {
+        const c = order.client || {};
+        const checks = [
+          ['Nombre completo', c.name],
+          ['Cédula o NIT', c.docId],
+          ['Correo electrónico', c.email],
+          ['Dirección física', c.address]
+        ];
+        const missing = checks.filter(([, v]) => !String(v || '').trim()).map(([label]) => label);
+        return { missing, complete: missing.length === 0 };
+      }
+
       // Tabulador de servicios frecuentes de mano de obra
       const LABOR_CATALOG = [
         { label: 'Cambio de aceite y filtros (1h)', desc: 'Cambio de aceite de motor y filtros', hours: 1, suggestedSale: 65000 },
@@ -698,7 +859,7 @@ notify pgrst, 'reload schema';</pre>
       let state = {
         orders: [],
         activeOrderId: null,
-        activeTab: 'os', // 'os' | 'quote' | 'req' | 'report'
+        activeTab: 'quote', // 'os' | 'quote' | 'req' | 'report'
         searchQuery: '',
         statusFilter: 'ALL',
         currentDocConfig: null,
@@ -840,10 +1001,14 @@ notify pgrst, 'reload schema';</pre>
       function createDefaultOrder(orderNumber = 'OT-2026-0001') {
         return {
           id: 'ord_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          orderNumber,
+          orderNumber,        // COT-… mientras es cotización; OT-… desde que el cliente la aprueba
+          quoteNumber: '',    // número de cotización original (se conserva al asignar la OT)
           dateIn: todayISO(),
           status: 'En Diagnóstico',
-          technician: '',
+          approvedAt: '',     // fecha en que el cliente aceptó la cotización (apertura de la OS)
+          approvedTotal: null, // valor (IVA inc.) de la cotización al momento de aprobarla
+          closedAt: '',       // fecha de cierre y entrega a satisfacción (fecha del ingreso)
+          attendedBy: '',
           client: {
             name: '',
             docId: '',
@@ -865,7 +1030,7 @@ notify pgrst, 'reload schema';</pre>
             parts: Array.from({ length: MAX_PARTS_ROWS }, (_, i) => createEmptyPartRow(i))
           },
           requisition: {
-            reqNumber: orderNumber.replace(/^OT-/i, 'REQ-'),
+            reqNumber: isOTNumber(orderNumber) ? orderNumber.replace(/^OT-/i, 'REQ-') : '',
             date: todayISO(),
             requester: '',
             mainSupplier: '',
@@ -897,7 +1062,8 @@ notify pgrst, 'reload schema';</pre>
         const sample = createDefaultOrder('OT-2026-0001');
         sample._isSample = true; // orden de demostración: no se sube a una nube que ya tiene datos
         sample.status = 'En Ejecución';
-        sample.technician = 'Carlos Mendoza';
+        sample.approvedAt = todayISO();
+        sample.attendedBy = 'Pedro';
         sample.client = {
           name: 'Alejandro Martínez Gómez',
           docId: '1.045.678.912',
@@ -1815,7 +1981,9 @@ notify pgrst, 'reload schema';</pre>
             toPush.push(local.id);
           });
 
+          // Cotizaciones pendientes primero, luego las OT (ambas de la más reciente a la más antigua)
           merged.sort((a, b) =>
+            (Number(isOTNumber(a.orderNumber)) - Number(isOTNumber(b.orderNumber))) ||
             String(b.orderNumber || '').localeCompare(String(a.orderNumber || ''), 'es', { numeric: true })
           );
 
@@ -2296,18 +2464,48 @@ notify pgrst, 'reload schema';</pre>
         }
       }
 
-      function generateNextOrderNumber() {
+      // Numeración: las cotizaciones usan su propio consecutivo (COT-AAAA-NNNN).
+      // El número de Orden de Servicio (OT-AAAA-NNNN) solo se asigna cuando el
+      // cliente aprueba la cotización, así no se pierden números de OT.
+      function isOTNumber(num) {
+        return /^OT-/i.test(String(num || ''));
+      }
+
+      function nextSequenceFor(prefix, values) {
         const year = new Date().getFullYear();
+        const re = new RegExp('^' + prefix + '-.*?(\\d+)$', 'i');
         let maxSeq = 0;
-        state.orders.forEach(o => {
-          const m = String(o.orderNumber || '').match(/(\d+)$/);
+        values.forEach(v => {
+          const m = String(v || '').match(re);
           if (m) {
             const num = parseInt(m[1], 10);
             if (num > maxSeq) maxSeq = num;
           }
         });
-        const next = String(maxSeq + 1).padStart(4, '0');
-        return `OT-${year}-${next}`;
+        return `${prefix}-${year}-${String(maxSeq + 1).padStart(4, '0')}`;
+      }
+
+      function generateNextOrderNumber() {
+        return nextSequenceFor('OT', state.orders.map(o => o.orderNumber));
+      }
+
+      function generateNextQuoteNumber() {
+        return nextSequenceFor('COT', state.orders.flatMap(o => [o.quoteNumber, o.orderNumber]));
+      }
+
+      // Al aprobar: asigna el siguiente número de OT si la orden aún no tiene uno
+      function buildOTNumberChanges(order) {
+        if (isOTNumber(order.orderNumber)) return {};
+        const otNumber = generateNextOrderNumber();
+        const changes = { orderNumber: otNumber, quoteNumber: order.quoteNumber || order.orderNumber || '' };
+        if (order.requisition) {
+          changes.requisition = { ...order.requisition, reqNumber: otNumber.replace(/^OT-/i, 'REQ-') };
+        }
+        return changes;
+      }
+
+      function quoteRefOf(order) {
+        return order.quoteNumber || order.orderNumber || '';
       }
 
       function getActiveOrder() {
@@ -2356,6 +2554,190 @@ notify pgrst, 'reload schema';</pre>
         confirmCallback = null;
       }
 
+      /* ---------- Ciclo de la orden: Cotización → Aprobación (apertura OS) → Entrega (cierre) ---------- */
+      const PRE_APPROVAL_STATUSES = ['En Diagnóstico', 'Cotizada'];
+      let statusDateModalHandlers = null;
+
+      // fields: [{ key, label, value, min, max, help }]
+      function openStatusDateModal({ title, message, fields = [], confirmLabel = 'Confirmar', onConfirm, onCancel, validate }) {
+        const modal = document.getElementById('statusDateModal');
+        document.getElementById('statusDateModalTitle').textContent = title;
+        document.getElementById('statusDateModalMessage').innerHTML = message;
+        document.getElementById('statusDateModalConfirm').textContent = confirmLabel;
+        const err = document.getElementById('statusDateModalError');
+        err.classList.add('hidden');
+        document.getElementById('statusDateModalFields').innerHTML = fields.map(f => `
+          <div>
+            <label class="block text-xs font-semibold text-[#13294B] mb-1" for="sdm_${f.key}">${f.label}</label>
+            <input id="sdm_${f.key}" data-sdm-key="${f.key}" type="date" required value="${escapeHTML(f.value || '')}"
+              ${f.min ? `min="${f.min}"` : ''} ${f.max ? `max="${f.max}"` : ''}
+              class="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+            ${f.help ? `<p class="text-[11px] text-slate-400 mt-1">${f.help}</p>` : ''}
+          </div>`).join('');
+        statusDateModalHandlers = { onConfirm, onCancel, validate };
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setTimeout(() => modal.querySelector('input, button[type="submit"]')?.focus(), 50);
+      }
+
+      function closeStatusDateModal(confirmed) {
+        const modal = document.getElementById('statusDateModal');
+        const handlers = statusDateModalHandlers;
+        if (confirmed && handlers) {
+          const values = {};
+          modal.querySelectorAll('[data-sdm-key]').forEach(el => { values[el.dataset.sdmKey] = el.value; });
+          const msg = handlers.validate ? handlers.validate(values) : '';
+          if (msg) {
+            const err = document.getElementById('statusDateModalError');
+            err.textContent = msg;
+            err.classList.remove('hidden');
+            return;
+          }
+          statusDateModalHandlers = null;
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          handlers.onConfirm?.(values);
+          return;
+        }
+        statusDateModalHandlers = null;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        handlers?.onCancel?.();
+      }
+
+      function validateLifecycleDates(order, values) {
+        const today = todayISO();
+        const approved = values.approvedAt ?? order.approvedAt;
+        if (values.approvedAt !== undefined) {
+          if (!values.approvedAt) return 'Indica la fecha de aprobación.';
+          if (values.approvedAt > today) return 'La fecha de aprobación no puede ser futura.';
+        }
+        if (values.closedAt !== undefined) {
+          if (!values.closedAt) return 'Indica la fecha de cierre y entrega.';
+          if (values.closedAt > today) return 'La fecha de cierre no puede ser futura.';
+          if (approved && values.closedAt < approved) return 'La fecha de cierre no puede ser anterior a la aprobación de la cotización.';
+        }
+        return '';
+      }
+
+      // Se llama cuando el usuario cambia el estado en la Orden de Servicio
+      function handleOrderStatusChange(order, newStatus, selectEl, onDone) {
+        const prev = order.status;
+        if (newStatus === prev) return;
+        const revert = () => { if (selectEl) selectEl.value = prev; };
+        const fin = computeOrderFinancials(order);
+        const apply = (changes, toastMsg) => {
+          Object.assign(order, changes, { status: newStatus });
+          scheduleSave();
+          updateLiveHeaderAndSidebar(order);
+          onDone?.();
+          if (toastMsg) showToast(toastMsg, 'success');
+        };
+        const needsApproval = !order.approvedAt && !PRE_APPROVAL_STATUSES.includes(newStatus);
+
+        // 1) Reabrir una orden ya entregada
+        if (prev === 'Entregada' && newStatus !== 'Entregada') {
+          openStatusDateModal({
+            title: 'Reabrir orden entregada',
+            message: `Esta orden se cerró el <b>${formatDateES(order.closedAt)}</b>. Si la reabres, su ingreso deja de contarse en los reportes hasta que se vuelva a entregar. ¿Continuar?`,
+            confirmLabel: 'Sí, reabrir',
+            onCancel: revert,
+            onConfirm: () => {
+              const changes = { closedAt: '' };
+              if (PRE_APPROVAL_STATUSES.includes(newStatus)) Object.assign(changes, { approvedAt: '', approvedTotal: null });
+              apply(changes, `Orden reabierta como "${newStatus}".`);
+            }
+          });
+          return;
+        }
+
+        // 2) Entregar: confirmar fecha de cierre (y la aprobación si nunca se registró)
+        if (newStatus === 'Entregada') {
+          const fields = [];
+          if (needsApproval) {
+            fields.push({ key: 'approvedAt', label: 'Fecha en que el cliente aprobó la cotización', value: order.dateIn || todayISO(), max: todayISO() });
+          }
+          fields.push({
+            key: 'closedAt', label: 'Fecha de cierre y entrega a satisfacción', value: todayISO(), max: todayISO(),
+            help: 'Esta es la fecha en que se reporta el ingreso de la orden.'
+          });
+          openStatusDateModal({
+            title: 'Cerrar y entregar la orden',
+            message: `Confirma la fecha en que el vehículo se entregó a satisfacción. Valor final de la orden: <b>${formatCOP(fin.grandTotalSale)}</b> (IVA inc.).`,
+            fields,
+            confirmLabel: 'Confirmar entrega',
+            validate: (v) => validateLifecycleDates(order, v),
+            onCancel: revert,
+            onConfirm: (v) => {
+              const changes = { closedAt: v.closedAt };
+              if (needsApproval) Object.assign(changes, { approvedAt: v.approvedAt, approvedTotal: Math.round(fin.grandTotalSale) }, buildOTNumberChanges(order));
+              apply(changes, `Orden cerrada y entregada el ${formatDateES(v.closedAt)}.`);
+            }
+          });
+          return;
+        }
+
+        // 3) El cliente acepta la cotización: se abre la Orden de Servicio
+        if (needsApproval) {
+          openStatusDateModal({
+            title: 'Aprobación de la cotización',
+            message: `El cliente aceptó el presupuesto <b>${escapeHTML(quoteRefOf(order))}</b> por <b>${formatCOP(fin.grandTotalSale)}</b> (IVA inc.). Se abrirá la Orden de Servicio con el número <b>${isOTNumber(order.orderNumber) ? escapeHTML(order.orderNumber) : generateNextOrderNumber()}</b>. Podrás seguir agregando trabajos y repuestos a la cotización mientras la orden esté abierta.`,
+            fields: [{ key: 'approvedAt', label: 'Fecha de aprobación (apertura de la orden)', value: todayISO(), max: todayISO() }],
+            confirmLabel: 'Confirmar aprobación',
+            validate: (v) => validateLifecycleDates(order, v),
+            onCancel: revert,
+            onConfirm: (v) => {
+              const numChanges = buildOTNumberChanges(order);
+              const otLabel = numChanges.orderNumber || order.orderNumber;
+              apply({ approvedAt: v.approvedAt, approvedTotal: Math.round(fin.grandTotalSale), ...numChanges }, `Cotización aprobada el ${formatDateES(v.approvedAt)}. Se abrió la Orden de Servicio ${otLabel}.`);
+            }
+          });
+          return;
+        }
+
+        // 4) Volver a etapa de cotización: se quita la aprobación
+        if (PRE_APPROVAL_STATUSES.includes(newStatus) && order.approvedAt) {
+          apply({ approvedAt: '', approvedTotal: null }, `La orden volvió a etapa de cotización (sin aprobación). Conserva su número ${order.orderNumber}.`);
+          return;
+        }
+
+        apply({});
+      }
+
+      // Permite corregir las fechas de aprobación / cierre ya registradas
+      function editOrderLifecycleDates(order, onDone) {
+        const fields = [];
+        if (order.approvedAt) fields.push({ key: 'approvedAt', label: 'Fecha de aprobación (apertura de la orden)', value: order.approvedAt, max: todayISO() });
+        if (order.closedAt || order.status === 'Entregada') fields.push({ key: 'closedAt', label: 'Fecha de cierre y entrega', value: order.closedAt || order.dateIn, max: todayISO(), help: 'Fecha en que se reporta el ingreso.' });
+        if (!fields.length) return;
+        openStatusDateModal({
+          title: 'Corregir fechas de la orden',
+          message: 'Ajusta las fechas del ciclo de la orden.',
+          fields,
+          confirmLabel: 'Guardar fechas',
+          validate: (v) => validateLifecycleDates(order, v),
+          onConfirm: (v) => {
+            Object.assign(order, v);
+            scheduleSave();
+            onDone?.();
+            showToast('Fechas actualizadas.', 'success');
+          }
+        });
+      }
+
+      function buildLifecycleInfoHTML(order) {
+        const parts = [];
+        parts.push(`<span>Ingreso: <b>${formatDateES(order.dateIn)}</b></span>`);
+        parts.push(order.approvedAt
+          ? `<span>Aprobada: <b>${formatDateES(order.approvedAt)}</b></span>`
+          : '<span class="text-amber-700">Cotización sin aprobar</span>');
+        if (order.closedAt) parts.push(`<span>Cerrada y entregada: <b>${formatDateES(order.closedAt)}</b></span>`);
+        else if (order.status === 'Entregada') parts.push('<span class="text-amber-700 font-semibold">Entregada sin fecha de cierre</span>');
+        const canEdit = order.approvedAt || order.closedAt || order.status === 'Entregada';
+        return `${parts.join('<span class="text-slate-300">·</span>')}
+          ${canEdit ? '<button type="button" data-edit-lifecycle class="underline font-semibold text-[#13294B] hover:text-[#EB3C7D]">Corregir fechas</button>' : ''}`;
+      }
+
       function toggleMobileSidebar(open) {
         const sidebar = document.getElementById('ordersSidebar');
         const overlay = document.getElementById('sidebarOverlay');
@@ -2384,6 +2766,7 @@ notify pgrst, 'reload schema';</pre>
           if (!q) return true;
           const hay = [
             ord.orderNumber,
+            ord.quoteNumber,
             ord.vehicle?.plate,
             ord.vehicle?.brandLine,
             ord.client?.name
@@ -2451,6 +2834,8 @@ notify pgrst, 'reload schema';</pre>
         listEl.querySelectorAll('[data-select-order]').forEach(btn => {
           btn.addEventListener('click', () => {
             state.activeOrderId = btn.getAttribute('data-select-order');
+            const selOrd = state.orders.find(o => o.id === state.activeOrderId);
+            if (selOrd && (state.activeTab === 'os' || state.activeTab === 'quote')) state.activeTab = isQuoteApproved(selOrd) ? 'os' : 'quote';
             saveToStorageImmediate(true);
             renderAll();
             toggleMobileSidebar(false);
@@ -2506,8 +2891,8 @@ notify pgrst, 'reload schema';</pre>
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                 </svg>
               </div>
-              <h2 class="font-display font-bold text-lg text-[#13294B]">No hay órdenes de servicio activas</h2>
-              <p class="text-sm text-slate-500 max-w-md mx-auto">Crea una nueva orden de servicio para comenzar a gestionar cotizaciones, requisiciones de material y reportes técnicos.</p>
+              <h2 class="font-display font-bold text-lg text-[#13294B]">No hay cotizaciones ni órdenes activas</h2>
+              <p class="text-sm text-slate-500 max-w-md mx-auto">Empieza creando una cotización. Cuando el cliente la acepte, se abre la Orden de Servicio.</p>
               <button type="button" id="btnEmptyCreateOrder"
                 class="px-5 py-2.5 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-sm shadow transition">
                 + Crear Primera Orden de Servicio
@@ -2522,20 +2907,23 @@ notify pgrst, 'reload schema';</pre>
         const plateDisplay = (order.vehicle.plate || 'SIN PLACA').toUpperCase();
         const badgeClass = STATUS_STYLES[order.status] || 'bg-slate-100 text-slate-700 border-slate-200';
 
+        const approvedOS = isQuoteApproved(order);
         const tabs = [
           {
-            id: 'os',
-            label: '1. Orden de Servicio',
-            sub: 'Ficha principal y resumen',
-            alert: false,
-            icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>'
-          },
-          {
             id: 'quote',
-            label: '2. Cotización / Presupuesto',
+            label: '1. Cotización',
             sub: fin.isMarginAlert ? '⚠️ ¡Margen < 20%!' : `${fin.activeLabor.length}/3 M.O. · ${fin.activeParts.length}/8 Rep.`,
             alert: fin.isMarginAlert,
             icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>'
+          },
+          {
+            id: 'os',
+            label: '2. Orden de Servicio',
+            sub: approvedOS
+              ? (order.closedAt ? `Entregada ${formatDateES(order.closedAt)}` : `Abierta · ${order.status}`)
+              : '🔒 Se abre al aprobar',
+            alert: false,
+            icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>'
           },
           {
             id: 'req',
@@ -2564,6 +2952,9 @@ notify pgrst, 'reload schema';</pre>
                 <div>
                   <div class="flex flex-wrap items-center gap-2">
                     <h1 class="font-display font-extrabold text-lg sm:text-xl text-[#13294B]" data-live="headerOT">${escapeHTML(order.orderNumber)}</h1>
+                    ${isOTNumber(order.orderNumber)
+                      ? (order.quoteNumber && order.quoteNumber !== order.orderNumber ? `<span class="text-[11px] font-semibold text-slate-500">de ${escapeHTML(order.quoteNumber)}</span>` : '')
+                      : '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">COTIZACIÓN · sin número de OT</span>'}
                     <span data-live="headerStatusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold border ${badgeClass}">
                       ${escapeHTML(order.status)}
                     </span>
@@ -2655,7 +3046,7 @@ notify pgrst, 'reload schema';</pre>
       }
 
       /* =========================================================================
-         10. PESTAÑA 1: ORDEN DE SERVICIO (PANTALLA PRINCIPAL)
+         10. CLIENTE RECURRENTE, DATOS DEL CLIENTE/VEHÍCULO Y ORDEN DE SERVICIO
          ========================================================================= */
       function normalizeLookupKey(val) {
         return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -2887,6 +3278,7 @@ notify pgrst, 'reload schema';</pre>
           const key = el.getAttribute('data-vehicle-field');
           el.value = order.vehicle[key] || '';
         });
+        refreshEInvoiceStatus(mount, order);
       }
 
       function applyCustomerMatchToOrder(mount, order, match, options = {}) {
@@ -2942,49 +3334,22 @@ notify pgrst, 'reload schema';</pre>
         applyCustomerMatchToOrder(mount, order, match, { includeVehicle: true });
       }
 
-      function renderTabOS(mount, order) {
-        const fin = computeOrderFinancials(order);
+      // Indicador: datos que necesita el contador para la factura electrónica
+      function refreshEInvoiceStatus(mount, order) {
+        const badge = mount.querySelector('#einvoiceStatusBadge');
+        if (!badge) return;
+        const chk = getEInvoiceChecklist(order);
+        badge.className = chk.complete
+          ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200'
+          : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-800 border border-amber-200';
+        badge.textContent = chk.complete ? '🧾 Listo para facturar' : `🧾 Para facturar falta: ${chk.missing.join(', ')}`;
+      }
+
+      /* ---------- Datos del Cliente y del Vehículo (se diligencian en el Paso 1: Cotización) ---------- */
+      function buildClientVehicleSectionHTML(order) {
         const datalists = buildHistoricalDatalists(order.id);
-
-        mount.innerHTML = `
-          <div class="space-y-5">
-            <!-- Metadatos de Orden -->
-            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5">
-              <h2 class="font-display font-bold text-sm sm:text-base text-[#13294B] flex items-center gap-2 mb-4">
-                <span class="w-1.5 h-5 rounded-full bg-[#EB3C7D]"></span>
-                Control de Orden de Servicio
-              </h2>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                <div>
-                  <label class="block text-xs font-semibold text-slate-600 mb-1">N° Orden (OT)</label>
-                  <input type="text" data-os-field="orderNumber" value="${escapeHTML(order.orderNumber)}"
-                    class="w-full px-3 py-2 text-sm font-display font-bold text-[#13294B] bg-[#F4F6F9] border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:bg-white focus:outline-none" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha de Ingreso</label>
-                  <input type="date" data-os-field="dateIn" value="${escapeHTML(order.dateIn)}"
-                    class="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-600 mb-1">Estado de la Orden</label>
-                  <select data-os-field="status"
-                    class="w-full px-3 py-2 text-sm font-semibold bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none">
-                    ${STATUS_LIST.map(st => `<option value="${st}" ${order.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-600 mb-1">Kilometraje</label>
-                  <input type="text" data-vehicle-field="mileage" value="${escapeHTML(order.vehicle.mileage)}" placeholder="Ej. 68.450 km"
-                    class="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-600 mb-1">Técnico Asignado</label>
-                  <input type="text" data-os-field="technician" value="${escapeHTML(order.technician)}" placeholder="Nombre del técnico"
-                    class="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                </div>
-              </div>
-            </div>
-
+        return `
+          <div id="clientVehicleSection" class="space-y-5">
             <!-- Aviso dinámico de Cliente Recurrente / Recompra -->
             <div id="repeatCustomerBanner" class="hidden"></div>
 
@@ -3020,16 +3385,18 @@ notify pgrst, 'reload schema';</pre>
                       class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
                   </div>
                   <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Correo Electrónico</label>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Correo Electrónico <span class="font-normal text-slate-400">(recibe la factura)</span></label>
                     <input type="email" data-client-field="email" value="${escapeHTML(order.client.email)}" placeholder="correo@cliente.com"
                       class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
                   </div>
                   <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Dirección</label>
-                    <input type="text" data-client-field="address" value="${escapeHTML(order.client.address)}" placeholder="Barrio / Dirección"
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Dirección Física</label>
+                    <input type="text" data-client-field="address" value="${escapeHTML(order.client.address)}" placeholder="Ej. Cra 52 #79-140, Barrio El Prado"
                       class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
                   </div>
                 </div>
+
+                <div><span id="einvoiceStatusBadge"></span></div>
               </div>
 
               <!-- Vehículo -->
@@ -3070,165 +3437,27 @@ notify pgrst, 'reload schema';</pre>
                 </div>
               </div>
             </div>
+          </div>`;
+      }
 
-            <!-- Vista Consolidada en Vivo -->
-            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden">
-              <div class="p-4 sm:p-5 bg-[#13294B] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div>
-                  <h2 class="font-display font-bold text-base">Vista Consolidada en Vivo de la Orden</h2>
-                  <p class="text-xs text-slate-300 mt-0.5">Trabajos realizados y repuestos consumidos con sus precios de venta (IVA incluido)</p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                  <button type="button" id="btnPreviewOrderDoc"
-                    class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-display font-bold text-xs transition">
-                    Vista Previa OS
-                  </button>
-                  <button type="button" id="btnDirectExportOrderPDF"
-                    class="px-3.5 py-2 rounded-xl bg-white text-[#13294B] hover:bg-slate-100 font-display font-bold text-xs shadow transition">
-                    Exportar Orden PDF
-                  </button>
-                  <button type="button" id="btnPreviewAdminDoc"
-                    class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#13294B] font-display font-bold text-xs shadow transition">
-                    Vista Previa Informe Admin
-                  </button>
-                  <button type="button" id="btnDirectExportAdminPDF"
-                    class="px-3.5 py-2 rounded-xl bg-[#0C1B33] hover:bg-[#1E3A68] text-amber-300 border border-amber-400/40 font-display font-bold text-xs shadow transition">
-                    Informe Admin PDF
-                  </button>
-                  <button type="button" data-jump-tab="quote"
-                    class="px-3.5 py-2 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-xs shadow transition">
-                    Ir a Cotizar Servicio
-                  </button>
-                  <button type="button" data-jump-tab="req"
-                    class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-xs transition">
-                    Gestionar Requisición
-                  </button>
-                  <button type="button" data-jump-tab="report"
-                    class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-xs transition">
-                    Generar Reporte Técnico
-                  </button>
-                </div>
-              </div>
-
-              <!-- 4 Tarjetas KPI Superiores -->
-              <div class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 bg-[#F4F6F9] border-b border-[#E9ECEF]">
-                <div class="bg-white p-4 rounded-xl border border-[#E9ECEF]">
-                  <span class="text-[11px] font-semibold uppercase text-slate-500">Total Mano de Obra (IVA inc.)</span>
-                  <div class="font-display font-extrabold text-xl text-[#13294B] mt-1">${formatCOP(fin.laborTotalSale)}</div>
-                  <span class="text-xs text-slate-400">${fin.activeLabor.length} de ${MAX_LABOR_ROWS} servicios</span>
-                </div>
-                <div class="bg-white p-4 rounded-xl border border-[#E9ECEF]">
-                  <span class="text-[11px] font-semibold uppercase text-slate-500">Total Repuestos (IVA inc.)</span>
-                  <div class="font-display font-extrabold text-xl text-[#13294B] mt-1">${formatCOP(fin.partsTotalSale)}</div>
-                  <span class="text-xs text-slate-400">${fin.activeParts.length} de ${MAX_PARTS_ROWS} espacios</span>
-                </div>
-                <div class="bg-[#13294B] text-white p-4 rounded-xl border border-[#13294B] shadow-sm">
-                  <span class="text-[11px] font-semibold uppercase text-pink-200">Total General Orden (IVA inc.)</span>
-                  <div class="font-display font-extrabold text-xl mt-1">${formatCOP(fin.grandTotalSale)}</div>
-                  <span class="text-xs text-slate-300">Liquidación total cliente</span>
-                </div>
-                <div class="p-4 rounded-xl border ${fin.isMarginAlert ? 'bg-rose-50 border-[#EB3C7D]' : 'bg-white border-[#E9ECEF]'}">
-                  <span class="text-[11px] font-semibold uppercase ${fin.isMarginAlert ? 'text-[#EB3C7D]' : 'text-slate-500'}">Estado de Márgenes (Repuestos)</span>
-                  <div class="font-display font-extrabold text-xl mt-1 ${fin.isMarginAlert ? 'text-[#EB3C7D]' : 'text-emerald-600'}">
-                    ${fin.partsMarginPct !== null ? fin.partsMarginPct.toFixed(1) + '%' : '—'}
-                  </div>
-                  <span class="text-xs font-semibold ${fin.isMarginAlert ? 'text-[#EB3C7D]' : 'text-slate-500'}">
-                    ${fin.isMarginAlert ? '⚠️ Debajo de meta (20%)' : (fin.hasPartsFinancials ? '✓ Margen ≥ 20% saludable' : 'Sin repuestos cargados')}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Tablas de Trabajos Realizados y Repuestos Consumidos -->
-              <div class="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div>
-                  <h3 class="font-display font-bold text-sm text-[#13294B] mb-2.5 flex items-center justify-between">
-                    <span>Trabajos Realizados (Mano de Obra)</span>
-                    <span class="text-xs font-semibold text-slate-500">${formatCOP(fin.laborTotalSale)}</span>
-                  </h3>
-                  <div class="overflow-x-auto border border-[#E9ECEF] rounded-xl">
-                    <table class="w-full text-sm">
-                      <thead class="bg-[#F4F6F9] text-[#13294B] text-xs uppercase font-display">
-                        <tr>
-                          <th class="px-3 py-2 text-left">Trabajo Realizado</th>
-                          <th class="px-3 py-2 text-center w-16">Hrs</th>
-                          <th class="px-3 py-2 text-right w-32">Venta (IVA inc.)</th>
-                        </tr>
-                      </thead>
-                      <tbody class="divide-y divide-slate-100">
-                        ${fin.activeLabor.length === 0 ? `
-                          <tr><td colspan="3" class="px-3 py-5 text-center text-xs text-slate-400">Sin trabajos cargados aún.</td></tr>
-                        ` : fin.activeLabor.map(item => `
-                          <tr>
-                            <td class="px-3 py-2.5 font-medium text-[#2B2D42]">${escapeHTML(item.description || 'Trabajo técnico')}</td>
-                            <td class="px-3 py-2.5 text-center text-slate-600">${item.hours}</td>
-                            <td class="px-3 py-2.5 text-right font-display font-bold text-[#13294B]">${formatCOP(item.salePrice)}</td>
-                          </tr>
-                        `).join('')}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <div>
-                  <h3 class="font-display font-bold text-sm text-[#13294B] mb-2.5 flex items-center justify-between">
-                    <span>Repuestos Consumidos (Venta IVA incl.)</span>
-                    <span class="text-xs font-semibold text-slate-500">${formatCOP(fin.partsTotalSale)}</span>
-                  </h3>
-                  <div class="overflow-x-auto border border-[#E9ECEF] rounded-xl">
-                    <table class="w-full text-sm">
-                      <thead class="bg-[#F4F6F9] text-[#13294B] text-xs uppercase font-display">
-                        <tr>
-                          <th class="px-3 py-2 text-center w-12">Cant.</th>
-                          <th class="px-3 py-2 text-left">Repuesto / Marca</th>
-                          <th class="px-3 py-2 text-right w-28">Unit. (IVA)</th>
-                          <th class="px-3 py-2 text-right w-28">Total (IVA)</th>
-                        </tr>
-                      </thead>
-                      <tbody class="divide-y divide-slate-100">
-                        ${fin.activeParts.length === 0 ? `
-                          <tr><td colspan="4" class="px-3 py-5 text-center text-xs text-slate-400">Sin repuestos consumidos aún.</td></tr>
-                        ` : fin.activeParts.map(item => `
-                          <tr>
-                            <td class="px-3 py-2.5 text-center font-bold text-[#13294B]">${item.qty}</td>
-                            <td class="px-3 py-2.5">
-                              <div class="font-medium text-[#2B2D42]">${escapeHTML(item.description || 'Repuesto')}</div>
-                              ${item.brandRef ? `<div class="text-[11px] text-slate-400">${escapeHTML(item.brandRef)}</div>` : ''}
-                            </td>
-                            <td class="px-3 py-2.5 text-right text-slate-600">${formatCOP(item.unitSale)}</td>
-                            <td class="px-3 py-2.5 text-right font-display font-bold text-[#13294B]">${formatCOP(item.rowTotalSale)}</td>
-                          </tr>
-                        `).join('')}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
-
-        mount.querySelectorAll('[data-os-field]').forEach(el => {
-          const ev = el.tagName === 'SELECT' ? 'change' : 'input';
-          el.addEventListener(ev, () => {
-            order[el.getAttribute('data-os-field')] = el.value;
-            scheduleSave();
-            updateLiveHeaderAndSidebar(order);
-          });
-        });
-
-        mount.querySelectorAll('[data-client-field]').forEach(el => {
+      function bindClientVehicleSection(root, order) {
+        if (!root) return;
+        root.querySelectorAll('[data-client-field]').forEach(el => {
           el.addEventListener('input', () => {
             const key = el.getAttribute('data-client-field');
             order.client[key] = el.value;
             scheduleSave();
             updateLiveHeaderAndSidebar(order);
+            refreshEInvoiceStatus(root, order);
             if (key === 'docId') {
-              evaluateRepeatCustomerLookup(mount, order, { type: 'docId', value: el.value });
+              evaluateRepeatCustomerLookup(root, order, { type: 'docId', value: el.value });
             }
           });
         });
 
-        mount.querySelectorAll('[data-vehicle-field]').forEach(el => {
+        refreshEInvoiceStatus(root, order);
+
+        root.querySelectorAll('[data-vehicle-field]').forEach(el => {
           el.addEventListener('input', () => {
             const key = el.getAttribute('data-vehicle-field');
             order.vehicle[key] = key === 'plate' ? el.value.toUpperCase() : el.value;
@@ -3236,16 +3465,185 @@ notify pgrst, 'reload schema';</pre>
             scheduleSave();
             updateLiveHeaderAndSidebar(order);
             if (key === 'plate') {
-              evaluateRepeatCustomerLookup(mount, order, { type: 'plate', value: order.vehicle.plate });
+              evaluateRepeatCustomerLookup(root, order, { type: 'plate', value: order.vehicle.plate });
             }
           });
         });
+      }
 
-        // Botones de documentos y accesos rápidos de la Orden de Servicio
+      function isQuoteApproved(order) {
+        return Boolean(order.approvedAt) || !PRE_APPROVAL_STATUSES.includes(order.status);
+      }
+
+      // Paso 1 → Paso 2: el cliente acepta la cotización y se abre la Orden de Servicio
+      function acceptQuoteAndOpenOrder(order) {
+        const fin = computeOrderFinancials(order);
+        if (fin.activeLabor.length === 0 && fin.activeParts.length === 0) {
+          showToast('Agrega al menos un trabajo o repuesto a la cotización antes de abrir la orden.', 'warning');
+          return;
+        }
+        handleOrderStatusChange(order, 'En Ejecución', null, () => {
+          state.activeTab = 'os';
+          renderActiveOrderShell();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+
+      /* =========================================================================
+         10. PASO 2: ORDEN DE SERVICIO (SE ABRE AL APROBAR LA COTIZACIÓN)
+         ========================================================================= */
+      function renderTabOS(mount, order) {
+        // Antes de la aprobación, la Orden de Servicio no existe todavía
+        if (!isQuoteApproved(order)) {
+          const fin = computeOrderFinancials(order);
+          mount.innerHTML = `
+            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-8 text-center space-y-4">
+              <div class="w-14 h-14 rounded-2xl bg-sky-50 text-sky-700 mx-auto flex items-center justify-center text-2xl">📝</div>
+              <h2 class="font-display font-bold text-lg text-[#13294B]">La Orden de Servicio se abre cuando el cliente acepta la cotización</h2>
+              <p class="text-sm text-slate-500 max-w-lg mx-auto">
+                Esta cotización (${escapeHTML(order.orderNumber)}) va por <b>${formatCOP(fin.grandTotalSale)}</b> (IVA inc.).
+                Envíala al cliente desde el Paso 1 y, cuando la apruebe, abre la orden aquí.
+              </p>
+              <div class="flex flex-wrap justify-center gap-2">
+                <button type="button" data-jump-tab="quote"
+                  class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#13294B] font-display font-bold text-sm transition">
+                  ← Ir a la Cotización
+                </button>
+                <button type="button" id="btnAcceptQuoteFromOS"
+                  class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-sm shadow transition">
+                  ✅ El cliente aceptó: Abrir Orden de Servicio
+                </button>
+              </div>
+            </div>`;
+          document.getElementById('btnAcceptQuoteFromOS')?.addEventListener('click', () => acceptQuoteAndOpenOrder(order));
+          mount.querySelectorAll('[data-jump-tab]').forEach(btn => btn.addEventListener('click', () => {
+            state.activeTab = btn.getAttribute('data-jump-tab');
+            renderActiveOrderShell();
+          }));
+          return;
+        }
+
+        const c = order.client || {};
+        const v = order.vehicle || {};
+        mount.innerHTML = `
+          <div class="space-y-5">
+            <!-- Control de la Orden -->
+            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h2 class="font-display font-bold text-sm sm:text-base text-[#13294B] flex items-center gap-2">
+                  <span class="w-1.5 h-5 rounded-full bg-[#EB3C7D]"></span>
+                  Control de Orden de Servicio
+                </h2>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" id="btnPreviewOrderDoc"
+                    class="px-3.5 py-2 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white font-display font-bold text-xs transition">
+                    Vista Previa OS
+                  </button>
+                  <button type="button" id="btnDirectExportOrderPDF"
+                    class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-[#13294B] hover:bg-slate-50 font-display font-bold text-xs transition">
+                    Exportar Orden PDF
+                  </button>
+                  <button type="button" data-jump-tab="req"
+                    class="px-3.5 py-2 rounded-xl bg-[#F4F6F9] hover:bg-slate-200 text-[#13294B] font-semibold text-xs transition">
+                    3. Requisición →
+                  </button>
+                  <button type="button" data-jump-tab="report"
+                    class="px-3.5 py-2 rounded-xl bg-[#F4F6F9] hover:bg-slate-200 text-[#13294B] font-semibold text-xs transition">
+                    4. Reporte Técnico →
+                  </button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">N° Orden (OT)</label>
+                  <input type="text" data-os-field="orderNumber" value="${escapeHTML(order.orderNumber)}"
+                    class="w-full px-3 py-2 text-sm font-display font-bold text-[#13294B] bg-[#F4F6F9] border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:bg-white focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha de Ingreso</label>
+                  <input type="date" data-os-field="dateIn" value="${escapeHTML(order.dateIn)}"
+                    class="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Estado de la Orden</label>
+                  <select data-os-field="status"
+                    class="w-full px-3 py-2 text-sm font-semibold bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none">
+                    ${STATUS_LIST.map(st => `<option value="${st}" ${order.status === st ? 'selected' : ''}>${PRE_APPROVAL_STATUSES.includes(st) ? `${st} (volver a cotización)` : st}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Kilometraje</label>
+                  <input type="text" data-os-vehicle-field="mileage" value="${escapeHTML(v.mileage)}" placeholder="Ej. 68.450 km"
+                    class="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Atendido por</label>
+                  <select data-os-field="attendedBy"
+                    class="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none">
+                    <option value="" ${order.attendedBy ? '' : 'selected'}>Seleccionar...</option>
+                    ${ATTENDED_BY_OPTIONS.map(name => `<option value="${name}" ${order.attendedBy === name ? 'selected' : ''}>${name}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div id="osLifecycleInfo" class="mt-3.5 pt-3 border-t border-[#E9ECEF] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600"></div>
+
+              <!-- Resumen de cliente y vehículo (se editan en la Cotización) -->
+              <div class="mt-3.5 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div class="rounded-xl bg-[#F4F6F9] border border-[#E9ECEF] px-3.5 py-2.5">
+                  <div class="text-[10px] font-bold uppercase text-[#EB3C7D]">Cliente</div>
+                  <div class="font-semibold text-[#13294B] text-sm">${escapeHTML(c.name || 'Sin registrar')}</div>
+                  <div class="text-slate-500">CC/NIT ${escapeHTML(c.docId || '—')} · Tel ${escapeHTML(c.phone || '—')} · ${escapeHTML(c.email || 'sin correo')}</div>
+                  <div class="text-slate-500">${escapeHTML(c.address || 'Sin dirección')}</div>
+                </div>
+                <div class="rounded-xl bg-[#F4F6F9] border border-[#E9ECEF] px-3.5 py-2.5">
+                  <div class="text-[10px] font-bold uppercase text-[#EB3C7D]">Vehículo</div>
+                  <div class="font-semibold text-[#13294B] text-sm">${escapeHTML((v.plate || 'SIN PLACA').toUpperCase())} · ${escapeHTML(v.brandLine || 'Sin definir')} ${escapeHTML(v.year || '')}</div>
+                  <div class="text-slate-500">${escapeHTML(v.reason || 'Sin motivo de ingreso registrado')}</div>
+                  <button type="button" data-jump-tab="quote" class="mt-1 underline font-semibold text-[#13294B] hover:text-[#EB3C7D]">Editar datos de cliente y vehículo</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cotización de la orden: siempre disponible para agregar adicionales -->
+            <div id="osQuoteMount"></div>
+          </div>
+        `;
+
+        const rerenderShell = () => {
+          renderActiveOrderShell();
+        };
+        const refreshLifecycleInfo = () => {
+          const box = mount.querySelector('#osLifecycleInfo');
+          if (!box) return;
+          box.innerHTML = buildLifecycleInfoHTML(order);
+          box.querySelector('[data-edit-lifecycle]')?.addEventListener('click', () => editOrderLifecycleDates(order, refreshLifecycleInfo));
+        };
+        refreshLifecycleInfo();
+
+        mount.querySelectorAll('[data-os-field]').forEach(el => {
+          const ev = el.tagName === 'SELECT' ? 'change' : 'input';
+          el.addEventListener(ev, () => {
+            const key = el.getAttribute('data-os-field');
+            if (key === 'status') {
+              handleOrderStatusChange(order, el.value, el, rerenderShell);
+              return;
+            }
+            order[key] = el.value;
+            scheduleSave();
+            updateLiveHeaderAndSidebar(order);
+            if (key === 'dateIn') refreshLifecycleInfo();
+          });
+        });
+
+        mount.querySelectorAll('[data-os-vehicle-field]').forEach(el => {
+          el.addEventListener('input', () => {
+            order.vehicle[el.getAttribute('data-os-vehicle-field')] = el.value;
+            scheduleSave();
+          });
+        });
+
         document.getElementById('btnPreviewOrderDoc')?.addEventListener('click', () => openDocumentPreviewModal('order', order));
         document.getElementById('btnDirectExportOrderPDF')?.addEventListener('click', () => exportDocumentPDFDirectly('order', order));
-        document.getElementById('btnPreviewAdminDoc')?.addEventListener('click', () => openDocumentPreviewModal('admin', order));
-        document.getElementById('btnDirectExportAdminPDF')?.addEventListener('click', () => exportDocumentPDFDirectly('admin', order));
         mount.querySelectorAll('[data-jump-tab]').forEach(btn => {
           btn.addEventListener('click', () => {
             state.activeTab = btn.getAttribute('data-jump-tab');
@@ -3253,12 +3651,18 @@ notify pgrst, 'reload schema';</pre>
             window.scrollTo({ top: 0, behavior: 'smooth' });
           });
         });
+
+        renderTabQuote(mount.querySelector('#osQuoteMount'), order, { embedded: true });
       }
+
 
       /* =========================================================================
          11. PESTAÑA 2: COTIZACIÓN / PRESUPUESTO (CON CONTROL DE MARGEN)
          ========================================================================= */
-      function renderTabQuote(mount, order) {
+      // opts.embedded = true → se muestra dentro de la Orden de Servicio (sin datos de cliente/vehículo)
+      function renderTabQuote(mount, order, opts = {}) {
+        if (!mount) return;
+        const embedded = Boolean(opts.embedded);
         const fin = computeOrderFinancials(order);
         const inputCls = 'w-full px-2.5 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none';
         const numCls = 'w-full px-2 py-1.5 text-right text-xs sm:text-sm font-semibold border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none';
@@ -3266,14 +3670,19 @@ notify pgrst, 'reload schema';</pre>
           ? `<span class="${pct < MIN_PARTS_MARGIN ? 'text-[#EB3C7D]' : 'text-emerald-600'}">${pct.toFixed(1)}%</span>`
           : '—';
 
+        const approved = isQuoteApproved(order);
         mount.innerHTML = `
           <div class="space-y-5">
+            ${embedded ? '' : buildClientVehicleSectionHTML(order)}
+
             <!-- Cabecera y Acciones de Cotización -->
             <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div class="flex flex-wrap items-end gap-4">
                 <div>
-                  <h2 class="font-display font-bold text-base text-[#13294B]">Cotización / Presupuesto al Cliente</h2>
-                  <p class="text-xs text-slate-500 mt-0.5">Precios de venta con IVA incluido. Los costos internos nunca aparecen en el documento del cliente.</p>
+                  <h2 class="font-display font-bold text-base text-[#13294B]">${embedded ? 'Cotización de la Orden · trabajos y repuestos' : 'Cotización / Presupuesto al Cliente'}</h2>
+                  <p class="text-xs text-slate-500 mt-0.5">${embedded
+                    ? 'Agrega aquí los trabajos o repuestos adicionales que surjan durante la ejecución.'
+                    : 'Precios de venta con IVA incluido. Los costos internos nunca aparecen en el documento del cliente.'}</p>
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold text-slate-600 mb-1">Vigencia (días)</label>
@@ -3296,6 +3705,23 @@ notify pgrst, 'reload schema';</pre>
                 </button>
               </div>
             </div>
+
+            <!-- Estado de aprobación de la cotización y adicionales -->
+            <div id="quoteApprovalBanner">${buildQuoteApprovalBannerHTML(order, fin)}</div>
+
+            ${approved ? (embedded ? '' : `
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white border border-[#E9ECEF] px-4 py-3">
+              <span class="text-xs sm:text-sm text-slate-600">La Orden de Servicio ya está abierta. Los cambios que hagas aquí también se reflejan en la orden.</span>
+              <button type="button" data-quote-go-os class="px-3.5 py-2 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white font-display font-bold text-xs transition">Ir a la Orden de Servicio →</button>
+            </div>`) : `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-emerald-50 border-2 border-emerald-300 px-4 py-3.5">
+              <div class="text-xs sm:text-sm text-emerald-900">
+                <b>¿El cliente aceptó el presupuesto?</b> Abre la Orden de Servicio (Paso 2). La cotización seguirá disponible dentro de la orden para agregar adicionales.
+              </div>
+              <button type="button" data-accept-quote class="shrink-0 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-sm shadow transition">
+                ✅ El cliente aceptó: Abrir Orden de Servicio
+              </button>
+            </div>`}
 
             <!-- Alerta crítica de margen < 20% -->
             <div id="quoteMarginAlertBanner" class="${fin.isMarginAlert ? '' : 'hidden'} alert-margin-pulse rounded-2xl bg-rose-50 border-2 border-[#EB3C7D] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -3498,7 +3924,7 @@ notify pgrst, 'reload schema';</pre>
               salePrice: item.suggestedSale
             };
             scheduleSave();
-            renderTabQuote(mount, order);
+            renderTabQuote(mount, order, opts);
             updateLiveHeaderAndSidebar(order);
             showToast(`Servicio cargado: ${item.label}`, 'success');
           });
@@ -3509,7 +3935,7 @@ notify pgrst, 'reload schema';</pre>
             const idx = parseInt(btn.getAttribute('data-clear-labor'), 10);
             order.quote.labor[idx] = createEmptyLaborRow(idx);
             scheduleSave();
-            renderTabQuote(mount, order);
+            renderTabQuote(mount, order, opts);
             updateLiveHeaderAndSidebar(order);
           });
         });
@@ -3541,7 +3967,7 @@ notify pgrst, 'reload schema';</pre>
             }
             order.quote.parts[idx].unitSale = Math.round((cost / 0.75) / 100) * 100;
             scheduleSave();
-            renderTabQuote(mount, order);
+            renderTabQuote(mount, order, opts);
             updateLiveHeaderAndSidebar(order);
             showToast('Precio ajustado con 25% de margen bruto.', 'success');
           });
@@ -3552,7 +3978,7 @@ notify pgrst, 'reload schema';</pre>
             const idx = parseInt(btn.getAttribute('data-clear-part'), 10);
             order.quote.parts[idx] = createEmptyPartRow(idx);
             scheduleSave();
-            renderTabQuote(mount, order);
+            renderTabQuote(mount, order, opts);
             updateLiveHeaderAndSidebar(order);
           });
         });
@@ -3565,9 +3991,17 @@ notify pgrst, 'reload schema';</pre>
             }
           });
           scheduleSave();
-          renderTabQuote(mount, order);
+          renderTabQuote(mount, order, opts);
           updateLiveHeaderAndSidebar(order);
           showToast('Precios de repuestos actualizados al 25% de margen bruto.', 'success');
+        });
+
+        if (!embedded) bindClientVehicleSection(mount.querySelector('#clientVehicleSection'), order);
+        mount.querySelector('[data-accept-quote]')?.addEventListener('click', () => acceptQuoteAndOpenOrder(order));
+        mount.querySelector('[data-quote-go-os]')?.addEventListener('click', () => {
+          state.activeTab = 'os';
+          renderActiveOrderShell();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         });
 
         document.getElementById('btnSyncQuoteToReq')?.addEventListener('click', () => {
@@ -3586,8 +4020,32 @@ notify pgrst, 'reload schema';</pre>
         });
       }
 
+      function buildQuoteApprovalBannerHTML(order, fin) {
+        if (order.status === 'Entregada' && order.closedAt) {
+          return `<div class="rounded-2xl bg-slate-100 border border-slate-300 px-4 py-3 text-xs sm:text-sm text-slate-700">
+            🔒 Orden <b>cerrada y entregada el ${formatDateES(order.closedAt)}</b> por <b>${formatCOP(fin.grandTotalSale)}</b>. Este es el valor que se reporta como ingreso. Si necesitas modificarla, cambia el estado para reabrirla.
+          </div>`;
+        }
+        if (!order.approvedAt) {
+          return `<div class="rounded-2xl bg-sky-50 border border-sky-200 px-4 py-3 text-xs sm:text-sm text-sky-900">
+            📝 <b>Paso 1 · Presupuesto pendiente de aprobación.</b> Diligencia cliente, vehículo, trabajos y repuestos, y envíalo al cliente por PDF o WhatsApp.
+          </div>`;
+        }
+        const approved = Number.isFinite(order.approvedTotal) ? order.approvedTotal : null;
+        const diff = approved !== null ? Math.round(fin.grandTotalSale) - approved : 0;
+        const diffTxt = approved === null ? ''
+          : diff > 0 ? ` · Adicionales durante la ejecución: <b class="text-[#EB3C7D]">+${formatCOP(diff)}</b>`
+          : diff < 0 ? ` · Ajustes a la baja: <b>${formatCOP(diff)}</b>` : ' · Sin adicionales';
+        return `<div class="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs sm:text-sm text-emerald-900">
+          ✅ <b>Cotización aprobada el ${formatDateES(order.approvedAt)}</b>${approved !== null ? ` por ${formatCOP(approved)}` : ''}.
+          Valor actual: <b>${formatCOP(fin.grandTotalSale)}</b>${diffTxt}. Puedes seguir agregando trabajos y repuestos hasta entregar la orden.
+        </div>`;
+      }
+
       function refreshQuoteSummaryDOM(order) {
         const fin = computeOrderFinancials(order);
+        const approvalBanner = document.getElementById('quoteApprovalBanner');
+        if (approvalBanner) approvalBanner.innerHTML = buildQuoteApprovalBannerHTML(order, fin);
 
         fin.laborRows.forEach((r, idx) => {
           const baseEl = document.querySelector(`[data-labor-base="${idx}"]`);
@@ -4267,7 +4725,7 @@ notify pgrst, 'reload schema';</pre>
                   ORDEN DE SERVICIO
                 </div>
                 <div style="font-family:'Montserrat',sans-serif; font-weight:700; font-size:14px; color:#FFFFFF; margin-top:4px;">
-                  ${escapeHTML(order.orderNumber)} · ${formatDateES(order.dateIn)}
+                  ${escapeHTML(order.orderNumber)} · ${formatDateES(order.dateIn)}${order.closedAt ? ' · Entregada ' + formatDateES(order.closedAt) : ''}
                 </div>
                 <div style="font-size:11.5px; color:#CBD5E1; margin-top:2px;">
                   Estado: ${escapeHTML(order.status)}
@@ -4288,7 +4746,7 @@ notify pgrst, 'reload schema';</pre>
                   <div style="font-size:9.5px; color:#EB3C7D; font-weight:800; text-transform:uppercase;">Vehículo</div>
                   <div style="font-weight:700; color:#13294B; font-size:13.5px; margin-top:2px;">${escapeHTML(order.vehicle.brandLine || '—')} (${escapeHTML(order.vehicle.year || '—')})</div>
                   <div style="color:#475569;">Kilometraje: <strong>${escapeHTML(order.vehicle.mileage || '—')}</strong></div>
-                  <div style="color:#475569;">Técnico: <strong>${escapeHTML(order.technician || '—')}</strong></div>
+                  <div style="color:#475569;">Atendido por: <strong>${escapeHTML(order.attendedBy || '—')}</strong></div>
                 </div>
                 <div style="text-align:right;">
                   <div style="font-size:9.5px; color:#EB3C7D; font-weight:800; text-transform:uppercase; margin-bottom:5px;">PLACA</div>
@@ -4374,6 +4832,45 @@ notify pgrst, 'reload schema';</pre>
       }
 
       // --- 0B. PLANTILLA INFORME ADMINISTRATIVO DE ORDEN DE SERVICIO (1 HOJA) ---
+      // Bloque "Datos para Facturación Electrónica" del informe administrativo (para el contador)
+      function buildEInvoicePdfBlockHTML(order, fin) {
+        const c = order.client || {};
+        const chk = getEInvoiceChecklist(order);
+        const val = (v) => {
+          const s = String(v ?? '').trim();
+          return s ? escapeHTML(s) : '<span style="color:#DC2626; font-weight:700;">PENDIENTE</span>';
+        };
+        const row = (label, value, wide = false) => `
+          <div style="${wide ? 'grid-column:1 / -1;' : ''} display:flex; gap:6px; padding:3px 0; border-bottom:1px dotted #DDE2E7;">
+            <span style="color:#64748B; min-width:128px; flex-shrink:0;">${label}</span>
+            <span style="color:#13294B; font-weight:600; word-break:break-word;">${value}</span>
+          </div>`;
+
+        const statusBox = chk.complete
+          ? `<span style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; border-radius:99px; padding:2px 9px; font-size:9.5px; font-weight:800;"><span data-pdf-nudge="-3">✓ DATOS COMPLETOS PARA FACTURAR</span></span>`
+          : `<span style="background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA; border-radius:99px; padding:2px 9px; font-size:9.5px; font-weight:800;"><span data-pdf-nudge="-3">⚠ FALTAN ${chk.missing.length} DATO(S)</span></span>`;
+
+        return `
+          <div class="pdf-avoid-break" style="border:1.5px solid #13294B; border-radius:10px; overflow:hidden; font-size:10.5px;">
+            <div style="background:#13294B; color:#FFFFFF; padding:6px 12px; display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:10.5px; letter-spacing:0.03em; text-transform:uppercase;">
+                Datos para Facturación Electrónica · Adquiriente
+              </span>
+              ${statusBox}
+            </div>
+            <div style="padding:8px 12px; display:grid; grid-template-columns:1fr 1fr; column-gap:18px;">
+              ${row('Nombre completo', val(c.name))}
+              ${row('Cédula o NIT', val(c.docId))}
+              ${row('Correo electrónico', val(c.email))}
+              ${row('Dirección física', val(c.address))}
+            </div>
+            ${chk.complete ? '' : `
+              <div style="background:#FEF2F2; color:#991B1B; padding:6px 12px; font-size:10px; border-top:1px solid #FECACA;">
+                <strong>Completar antes de facturar:</strong> ${escapeHTML(chk.missing.join(', '))}.
+              </div>`}
+          </div>`;
+      }
+
       function buildAdminReportDocumentHTML(order) {
         const fin = computeOrderFinancials(order);
         const plate = (order.vehicle.plate || 'SIN PLACA').toUpperCase();
@@ -4393,14 +4890,15 @@ notify pgrst, 'reload schema';</pre>
                 </div>
               </div>
               <div style="text-align:right;">
-                <div style="display:inline-block; background:#EB3C7D; color:#FFFFFF; font-family:'Montserrat',sans-serif; font-weight:800; font-size:9px; letter-spacing:0.06em; padding:2px 8px; border-radius:99px; margin-bottom:4px;">
-                  USO INTERNO · ADMINISTRATIVO
-                </div>
+                <div style="display:inline-block; background:#EB3C7D; color:#FFFFFF; font-family:'Montserrat',sans-serif; font-weight:800; font-size:9px; letter-spacing:0.06em; height:18px; line-height:18px; padding:0 10px; text-align:center; vertical-align:middle; white-space:nowrap; border-radius:99px; margin-bottom:4px;"><span data-pdf-nudge="-3">USO INTERNO · ADMINISTRATIVO</span></div>
                 <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:16px; color:#FCD116; letter-spacing:0.03em;">
                   INFORME ADMINISTRATIVO DE ORDEN
                 </div>
                 <div style="font-family:'Montserrat',sans-serif; font-weight:700; font-size:12.5px; color:#FFFFFF; margin-top:2px;">
                   ${escapeHTML(order.orderNumber)} · ${formatDateES(order.dateIn)} · ${escapeHTML(order.status)}
+                </div>
+                <div style="font-size:10px; color:#CBD5E1; margin-top:2px;">
+                  Aprobada: ${order.approvedAt ? formatDateES(order.approvedAt) : '—'} · Cierre: ${order.closedAt ? formatDateES(order.closedAt) : '—'}
                 </div>
               </div>
             </div>
@@ -4414,15 +4912,17 @@ notify pgrst, 'reload schema';</pre>
                   <div style="color:#475569;">CC/NIT: ${escapeHTML(order.client.docId || '—')} · Tel: ${escapeHTML(order.client.phone || '—')}</div>
                 </div>
                 <div style="border-left:1px solid #DDE2E7; padding-left:12px;">
-                  <div style="font-size:9px; color:#EB3C7D; font-weight:800; text-transform:uppercase;">Vehículo y Técnico</div>
+                  <div style="font-size:9px; color:#EB3C7D; font-weight:800; text-transform:uppercase;">Vehículo y Atención</div>
                   <div style="font-weight:700; color:#13294B; font-size:12.5px; margin-top:1px;">${escapeHTML(order.vehicle.brandLine || '—')} (${escapeHTML(order.vehicle.year || '—')})</div>
-                  <div style="color:#475569;">Km: <strong>${escapeHTML(order.vehicle.mileage || '—')}</strong> · Técnico: <strong>${escapeHTML(order.technician || '—')}</strong></div>
+                  <div style="color:#475569;">Km: <strong>${escapeHTML(order.vehicle.mileage || '—')}</strong> · Atendido por: <strong>${escapeHTML(order.attendedBy || '—')}</strong></div>
                 </div>
                 <div style="text-align:right;">
                   <div style="font-size:9px; color:#EB3C7D; font-weight:800; text-transform:uppercase; margin-bottom:3px;">PLACA</div>
                   ${buildPdfPlateBoxHTML(plate)}
                 </div>
               </div>
+
+              ${buildEInvoicePdfBlockHTML(order, fin)}
 
               <!-- 4 KPIs Ejecutivos en 1 fila -->
               <div class="pdf-avoid-break" style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px;">
@@ -4626,7 +5126,7 @@ notify pgrst, 'reload schema';</pre>
                   COTIZACIÓN / PRESUPUESTO
                 </div>
                 <div style="font-family:'Montserrat',sans-serif; font-weight:700; font-size:14px; color:#FFFFFF; margin-top:4px;">
-                  Ref. ${escapeHTML(order.orderNumber)} · ${formatDateES(order.dateIn)}
+                  ${escapeHTML(quoteRefOf(order))}${isOTNumber(order.orderNumber) && order.orderNumber !== quoteRefOf(order) ? ' · ' + escapeHTML(order.orderNumber) : ''} · ${formatDateES(order.dateIn)}
                 </div>
                 <div style="font-size:11.5px; color:#CBD5E1; margin-top:2px;">
                   Vigencia: ${order.quote.validityDays || 15} días calendario
@@ -4654,7 +5154,7 @@ notify pgrst, 'reload schema';</pre>
                     <span style="font-weight:700; font-size:13.5px; color:#13294B;">${escapeHTML(order.vehicle.brandLine || '—')}</span>
                   </div>
                   <div style="color:#475569; margin-top:4px;">Año: <strong>${escapeHTML(order.vehicle.year || '—')}</strong> · Kilometraje: <strong>${escapeHTML(order.vehicle.mileage || '—')}</strong></div>
-                  <div style="color:#475569;">Técnico Responsable: <strong>${escapeHTML(order.technician || '—')}</strong></div>
+                  <div style="color:#475569;">Atendido por: <strong>${escapeHTML(order.attendedBy || '—')}</strong></div>
                 </div>
               </div>
 
@@ -4863,9 +5363,9 @@ notify pgrst, 'reload schema';</pre>
         const plate = (order.vehicle.plate || 'SIN PLACA').toUpperCase();
 
         const statusBadgePDF = (st) => {
-          if (st === 'ok') return `<span style="background:#DCFCE7; color:#166534; padding:2px 9px; border-radius:99px; font-weight:700; font-size:10px;">🟢 ÓPTIMO</span>`;
-          if (st === 'warn') return `<span style="background:#FEF3C7; color:#92400E; padding:2px 9px; border-radius:99px; font-weight:700; font-size:10px;">🟡 PREVENTIVO</span>`;
-          return `<span style="background:#FFE4E6; color:#BE123C; padding:2px 9px; border-radius:99px; font-weight:700; font-size:10px;">🔴 URGENTE</span>`;
+          if (st === 'ok') return `<span style="background:#DCFCE7; color:#166534; padding:2px 9px; border-radius:99px; font-weight:700; font-size:10px;"><span data-pdf-nudge="-3">🟢 ÓPTIMO</span></span>`;
+          if (st === 'warn') return `<span style="background:#FEF3C7; color:#92400E; padding:2px 9px; border-radius:99px; font-weight:700; font-size:10px;"><span data-pdf-nudge="-3">🟡 PREVENTIVO</span></span>`;
+          return `<span style="background:#FFE4E6; color:#BE123C; padding:2px 9px; border-radius:99px; font-weight:700; font-size:10px;"><span data-pdf-nudge="-3">🔴 URGENTE</span></span>`;
         };
 
         const photoPairs = [];
@@ -4886,7 +5386,7 @@ notify pgrst, 'reload schema';</pre>
                   REPORTE TÉCNICO DE SERVICIO
                 </div>
                 <div style="font-family:'Montserrat',sans-serif; font-weight:700; font-size:13px; margin-top:3px;">
-                  ${escapeHTML(order.orderNumber)} · ${formatDateES(order.dateIn)}
+                  ${escapeHTML(order.orderNumber)} · ${formatDateES(order.dateIn)}${order.closedAt ? ' · Entregada ' + formatDateES(order.closedAt) : ''}
                 </div>
                 <div style="font-size:11px; color:#CBD5E1; margin-top:2px;">Estado: ${escapeHTML(order.status)}</div>
               </div>
@@ -4905,7 +5405,7 @@ notify pgrst, 'reload schema';</pre>
                   <div style="font-size:9.5px; color:#EB3C7D; font-weight:800; text-transform:uppercase;">Vehículo</div>
                   <div style="font-weight:700; color:#13294B; font-size:13px; margin-top:2px;">${escapeHTML(order.vehicle.brandLine || '—')} (${escapeHTML(order.vehicle.year || '—')})</div>
                   <div style="color:#475569;">Km: <strong>${escapeHTML(order.vehicle.mileage || '—')}</strong></div>
-                  <div style="color:#475569;">Técnico: <strong>${escapeHTML(order.technician || '—')}</strong></div>
+                  <div style="color:#475569;">Atendido por: <strong>${escapeHTML(order.attendedBy || '—')}</strong></div>
                 </div>
                 <div style="text-align:right;">
                   <div style="font-size:9.5px; color:#EB3C7D; font-weight:800; text-transform:uppercase; margin-bottom:5px;">Placa</div>
@@ -5032,7 +5532,7 @@ notify pgrst, 'reload schema';</pre>
                           <div style="border:1px solid #DDE2E7; border-radius:10px; overflow:hidden; background:#FFFFFF; display:flex; flex-direction:column;">
                             <div style="background:#13294B; color:#FFFFFF; padding:6px 10px; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:space-between; gap:8px;">
                               <span>Evidencia #${num}</span>
-                              ${stageTag ? `<span style="background:#EB3C7D; color:#FFFFFF; padding:2px 7px; border-radius:99px; font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.03em;">${escapeHTML(stageTag)}</span>` : ''}
+                              ${stageTag ? `<span style="background:#EB3C7D; color:#FFFFFF; padding:2px 7px; border-radius:99px; font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.03em;"><span data-pdf-nudge="-3">${escapeHTML(stageTag)}</span></span>` : ''}
                             </div>
                             <img src="${p.dataUrl}" crossorigin="anonymous" style="width:100%; height:190px; object-fit:cover; display:block; background:#F4F6F9;" />
                             <div style="border-top:1px solid #E9ECEF; background:#F8FAFC; padding:8px 11px; flex:1;">
@@ -5094,7 +5594,10 @@ notify pgrst, 'reload schema';</pre>
           checks.push(`Orden ${order.orderNumber} y placa verificadas`);
           checks.push(`Total consolidado (${formatCOP(fin.grandTotalSale)})`);
         } else if (docType === 'admin') {
-          checks.push(`Informe administrativo en 1 hoja (${order.orderNumber})`);
+          checks.push(`Informe administrativo (${order.orderNumber})`);
+          const einv = getEInvoiceChecklist(order);
+          if (einv.complete) checks.push('Datos de facturación electrónica completos');
+          else warnings.push(`Faltan datos para facturación electrónica: ${einv.missing.join(', ')}`);
           checks.push(`Utilidad bruta repuestos: ${formatCOP(fin.partsProfit)} (${fin.partsMarginPct !== null ? fin.partsMarginPct.toFixed(1) + '%' : '—'})`);
           if (fin.isMarginAlert) {
             warnings.push(`Margen bruto de repuestos (${fin.partsMarginPct.toFixed(1)}%) está por debajo del 20%`);
@@ -5162,8 +5665,8 @@ notify pgrst, 'reload schema';</pre>
           return {
             type: 'quote',
             orderId: order.id,
-            title: `Presupuesto Formal · ${order.orderNumber} (${plateToken})`,
-            filename: `Presupuesto_TuMecanico_${otToken}_${plateToken}.pdf`,
+            title: `Presupuesto Formal · ${quoteRefOf(order)} (${plateToken})`,
+            filename: `Presupuesto_TuMecanico_${safeFileToken(quoteRefOf(order), 'COT')}_${plateToken}.pdf`,
             html: buildQuoteDocumentHTML(order),
             whatsappUrl: phone ? `https://wa.me/${phone}?text=${encodeURIComponent(waMsg)}` : `https://wa.me/?text=${encodeURIComponent(waMsg)}`,
             whatsappText: waMsg,
@@ -5309,7 +5812,15 @@ notify pgrst, 'reload schema';</pre>
           backgroundColor: '#FFFFFF',
           width: 794,
           windowWidth: 794,
-          logging: false
+          logging: false,
+          // html2canvas dibuja el texto unos px más abajo que el navegador en
+          // etiquetas pequeñas tipo "pill": se compensa solo en la copia del PDF
+          onclone: (clonedDoc) => {
+            clonedDoc.querySelectorAll('[data-pdf-nudge]').forEach(el => {
+              el.style.position = 'relative';
+              el.style.top = (parseFloat(el.getAttribute('data-pdf-nudge')) || 0) + 'px';
+            });
+          }
         });
 
         const { jsPDF } = window.jspdf;
@@ -5455,7 +5966,7 @@ notify pgrst, 'reload schema';</pre>
           `Hola *${order.client.name || 'Cliente'}*, te saludamos de *TuMecanico.shop* 🚗✅`,
           `Compartimos el presupuesto para tu vehículo *${order.vehicle.brandLine || ''}* (Placa: *${plate}*):`,
           ``,
-          `*Orden:* ${order.orderNumber}`,
+          isOTNumber(order.orderNumber) ? `*Orden de Servicio:* ${order.orderNumber} (Cotización ${quoteRefOf(order)})` : `*Cotización:* ${order.orderNumber}`,
           `*Mano de Obra:* ${formatCOP(fin.laborTotalSale)} (IVA inc.)`,
           `*Repuestos:* ${formatCOP(fin.partsTotalSale)} (IVA inc.)`,
           `*TOTAL A PAGAR (IVA 19% inc.):* *${formatCOP(fin.grandTotalSale)}*`,
@@ -5544,15 +6055,16 @@ notify pgrst, 'reload schema';</pre>
          17. ACCIONES GLOBALES: CREAR ORDEN, JSON BACKUP Y RENDER GENERAL
          ========================================================================= */
       function handleCreateNewOrder() {
-        const nextNum = generateNextOrderNumber();
+        const nextNum = generateNextQuoteNumber();
         const newOrd = createDefaultOrder(nextNum);
+        newOrd.quoteNumber = nextNum;
         state.orders.unshift(newOrd);
         state.activeOrderId = newOrd.id;
-        state.activeTab = 'os';
+        state.activeTab = 'quote';
         saveToStorageImmediate();
         renderAll();
         toggleMobileSidebar(false);
-        showToast(`Orden ${nextNum} creada correctamente.`, 'success');
+        showToast(`Cotización ${nextNum} creada. Cuando el cliente la acepte, abre la Orden de Servicio.`, 'success');
       }
 
       function handleExportJSON() {
@@ -5584,7 +6096,7 @@ notify pgrst, 'reload schema';</pre>
               return o;
             });
             state.activeOrderId = state.orders[0].id;
-            state.activeTab = 'os';
+            state.activeTab = isQuoteApproved(state.orders[0]) ? 'os' : 'quote';
             saveToStorageImmediate(true);
             if (state.cloud.connected) pushAllLocalOrdersToCloud(false);
             renderAll();
@@ -5832,6 +6344,1136 @@ notify pgrst, 'reload schema';</pre>
         document.getElementById('btnConfirmAccept')?.addEventListener('click', () => {
           if (typeof confirmCallback === 'function') confirmCallback();
           closeConfirmModal();
+        });
+
+        // Modal de fechas del ciclo de la orden (aprobación / cierre)
+        document.getElementById('statusDateModalForm')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          closeStatusDateModal(true);
+        });
+        document.getElementById('statusDateModalCancel')?.addEventListener('click', () => closeStatusDateModal(false));
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !document.getElementById('statusDateModal')?.classList.contains('hidden')) closeStatusDateModal(false);
+        });
+
+        // Panel Administrativo
+        initAdminPanel();
+      }
+
+      /* =========================================================================
+         19. PANEL ADMINISTRATIVO: ACCESO CON CONTRASEÑA, COSTOS FIJOS Y DASHBOARD
+         ========================================================================= */
+      const ADMIN_AUTH_KEY = 'tumecanico_admin_auth_v1';
+      const ADMIN_COSTS_KEY = 'tumecanico_admin_fixed_costs_v1';
+      const ADMIN_PBKDF2_ITERATIONS = 210000;
+      const MONTH_NAMES_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+      const FIXED_COST_ITEMS = [
+        { key: 'tecnico1', label: 'Técnico 1' },
+        { key: 'tecnico2', label: 'Técnico 2' },
+        { key: 'arriendo', label: 'Arriendo Local' },
+        { key: 'servicios', label: 'Servicios Públicos' },
+        { key: 'asistente', label: 'Asistente Administrativo' },
+        { key: 'otros', label: 'Otros' }
+      ];
+
+      // Fecha en que se reconoce el ingreso: cierre/entrega (órdenes antiguas sin cierre usan la fecha de ingreso)
+      function revenueDateOf(order) {
+        return order.closedAt || order.dateIn;
+      }
+
+      // Paleta de gráficos (validada para daltonismo, orden fijo)
+      const VIZ = {
+        s1: '#257de0',   // ingresos / serie principal
+        s2: '#f47230',   // costos
+        s3: '#00b894',   // utilidad
+        good: '#0aac23',
+        goodText: '#006c10',
+        critical: '#dc3c3d',
+        warning: '#fbb315',
+        ink: '#191919',
+        ink2: '#666666',
+        grid: '#e7e7e7',
+        axis: '#c2c2c2'
+      };
+
+      const ADMIN_TABLE = 'configuracion_admin';
+
+      const admin = {
+        unlocked: false,
+        period: 'month',
+        base: 'billed',
+        charts: {},
+        failedAttempts: 0,
+        lockedUntil: 0,
+        costsSaveTimer: null,
+        costsPushTimer: null,
+        // status: off (sin nube) | offline (nube configurada sin sesión) | checking | ok | not-installed | not-admin | error
+        cloud: { status: 'off', message: '' }
+      };
+
+      // ---------- Sincronización con Supabase (tabla configuracion_admin) ----------
+      function buildAdminSetupSQL() {
+        const email = String(state.cloud.user?.email || 'TU-CORREO@ejemplo.com').toLowerCase().replace(/'/g, "''");
+        return `-- ===== TuMecanico.shop · Panel Administrativo en Supabase =====
+-- Se puede ejecutar varias veces sin borrar datos.
+
+-- 1) Lista de personas autorizadas para el panel administrativo
+create table if not exists public.administradores_panel (
+  email text primary key
+);
+
+-- Para autorizar a otra persona, repite esta línea con su correo de inicio de sesión:
+insert into public.administradores_panel (email) values (lower('${email}')) on conflict do nothing;
+
+-- 2) Configuración del panel (contraseña cifrada y costos fijos)
+create table if not exists public.configuracion_admin (
+  clave text primary key,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz default now()
+);
+
+-- 3) Función que indica si el usuario con sesión es administrador
+create or replace function public.es_admin_panel()
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.administradores_panel
+    where email = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
+$$;
+revoke all on function public.es_admin_panel() from public, anon;
+grant execute on function public.es_admin_panel() to authenticated;
+
+-- 4) Permisos: la lista de administradores no es visible desde la app
+revoke all on table public.administradores_panel from anon, authenticated;
+alter table public.administradores_panel enable row level security;
+
+-- La configuración solo la leen y editan los administradores
+grant select, insert, update, delete on table public.configuracion_admin to authenticated;
+revoke all on table public.configuracion_admin from anon;
+alter table public.configuracion_admin enable row level security;
+
+drop policy if exists "Solo administradores del panel" on public.configuracion_admin;
+create policy "Solo administradores del panel"
+  on public.configuracion_admin for all to authenticated
+  using (public.es_admin_panel()) with check (public.es_admin_panel());
+
+-- 5) Refrescar la API
+notify pgrst, 'reload schema';`;
+      }
+
+      function openAdminSqlDialog() {
+        const pre = document.getElementById('adminSqlCode');
+        if (pre) pre.textContent = buildAdminSetupSQL();
+        const cfg = getStoredSupabaseConfig();
+        const match = cfg?.url?.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/i);
+        const link = document.getElementById('linkAdminSqlEditor');
+        if (link) link.href = match ? `https://supabase.com/dashboard/project/${match[1]}/sql/new` : 'https://supabase.com/dashboard';
+        const dlg = document.getElementById('adminSqlDialog');
+        dlg?.classList.remove('hidden');
+        dlg?.classList.add('flex');
+      }
+      function closeAdminSqlDialog() {
+        const dlg = document.getElementById('adminSqlDialog');
+        dlg?.classList.add('hidden');
+        dlg?.classList.remove('flex');
+      }
+
+      function isAdminNotInstalledError(err) {
+        const code = String(err?.code || '');
+        return ['42P01', 'PGRST205', 'PGRST202', '42883'].includes(code)
+          || /does not exist|could not find|schema cache/i.test(String(err?.message || ''));
+      }
+
+      function withTimeout(promise, ms) {
+        return Promise.race([
+          promise,
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Tiempo de espera agotado')), ms))
+        ]);
+      }
+
+      function readAdminLocalJSON(key) {
+        try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { return null; }
+      }
+
+      async function pushAdminRow(clave, data) {
+        if (admin.cloud.status !== 'ok' || !supabaseClient || !state.cloud.connected) return false;
+        try {
+          const { error } = await runWithSessionRetry(() =>
+            supabaseClient.from(ADMIN_TABLE).upsert({ clave, data, updated_at: new Date().toISOString() }, { onConflict: 'clave' })
+          );
+          if (error) throw error;
+          return true;
+        } catch (err) {
+          console.error('Supabase (panel admin):', err);
+          return false;
+        }
+      }
+
+      // Trae contraseña y costos desde la nube; la versión más reciente gana
+      async function syncAdminFromCloud() {
+        if (!state.cloud.connected || !supabaseClient) {
+          admin.cloud = { status: state.cloud.configured ? 'offline' : 'off', message: '' };
+          return;
+        }
+        admin.cloud = { status: 'checking', message: '' };
+        try {
+          const rpc = await withTimeout(runWithSessionRetry(() => supabaseClient.rpc('es_admin_panel')), 9000);
+          if (rpc.error) {
+            admin.cloud = isAdminNotInstalledError(rpc.error)
+              ? { status: 'not-installed', message: '' }
+              : { status: 'error', message: rpc.error.message || 'Error consultando permisos' };
+            return;
+          }
+          if (rpc.data !== true) {
+            admin.cloud = { status: 'not-admin', message: '' };
+            return;
+          }
+          const res = await withTimeout(runWithSessionRetry(() => supabaseClient.from(ADMIN_TABLE).select('clave, data, updated_at')), 9000);
+          if (res.error) {
+            admin.cloud = isAdminNotInstalledError(res.error)
+              ? { status: 'not-installed', message: '' }
+              : { status: 'error', message: res.error.message || 'Error leyendo configuración' };
+            return;
+          }
+          admin.cloud = { status: 'ok', message: '' };
+          const rows = res.data || [];
+          const newer = (a, b) => String(a?.updatedAt || '') > String(b?.updatedAt || '');
+
+          const cloudAuth = rows.find(r => r.clave === 'auth')?.data;
+          const localAuth = getAdminAuth();
+          if (cloudAuth?.hash && cloudAuth?.salt && (!localAuth || !newer(localAuth, cloudAuth))) {
+            localStorage.setItem(ADMIN_AUTH_KEY, JSON.stringify(cloudAuth));
+          } else if (localAuth) {
+            await pushAdminRow('auth', localAuth);
+          }
+
+          const cloudCosts = rows.find(r => r.clave === 'costos')?.data;
+          const localCosts = readAdminLocalJSON(ADMIN_COSTS_KEY);
+          if (cloudCosts && (!localCosts?.updatedAt || !newer(localCosts, cloudCosts))) {
+            localStorage.setItem(ADMIN_COSTS_KEY, JSON.stringify(cloudCosts));
+          } else if (localCosts?.updatedAt) {
+            await pushAdminRow('costos', localCosts);
+          }
+        } catch (err) {
+          console.error('Supabase (panel admin):', err);
+          admin.cloud = { status: 'error', message: err?.message || 'Sin respuesta de la nube' };
+        }
+      }
+
+      function adminCloudBannerHTML() {
+        const st = admin.cloud.status;
+        if (st === 'ok') {
+          return `<div class="flex flex-wrap items-center gap-2 text-xs text-[#006c10] bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5">
+            <span class="font-bold">✓</span><span>Contraseña y costos fijos sincronizados con Supabase · ${escapeHTML(state.cloud.user?.email || '')}</span></div>`;
+        }
+        if (st === 'not-installed') {
+          return `<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5">
+            <span>⚠️ El panel aún no está activado en Supabase: la contraseña y los costos fijos solo están guardados en este equipo.</span>
+            <button type="button" data-admin-open-sql class="px-3 py-1.5 rounded-lg bg-[#13294B] hover:bg-[#1E3A68] text-white font-bold">Activar en Supabase</button></div>`;
+        }
+        if (st === 'error') {
+          return `<div class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5">⚠️ No se pudo sincronizar con Supabase (${escapeHTML(admin.cloud.message)}). Los cambios se guardan en este equipo y se subirán al volver a abrir el panel con conexión.</div>`;
+        }
+        if (st === 'offline') {
+          return `<div class="text-xs text-slate-600 bg-white border border-[#E9ECEF] rounded-2xl px-4 py-2.5">☁️ Sin sesión en la nube: estás viendo la última copia guardada en este equipo. Inicia sesión para sincronizar.</div>`;
+        }
+        if (st === 'off') {
+          return `<div class="text-xs text-slate-600 bg-white border border-[#E9ECEF] rounded-2xl px-4 py-2.5">☁️ Conecta la nube (Supabase) para usar la misma contraseña y costos fijos en todos tus equipos.</div>`;
+        }
+        return '';
+      }
+
+      // ---------- Seguridad: hash PBKDF2-SHA256 con sal aleatoria ----------
+      function bytesToB64(bytes) {
+        let s = '';
+        new Uint8Array(bytes).forEach(b => { s += String.fromCharCode(b); });
+        return btoa(s);
+      }
+      function b64ToBytes(b64) {
+        const bin = atob(b64);
+        return Uint8Array.from(bin, c => c.charCodeAt(0));
+      }
+      async function adminDeriveHash(password, saltBytes, iterations) {
+        const enc = new TextEncoder();
+        const keyMat = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+        const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' }, keyMat, 256);
+        return bytesToB64(bits);
+      }
+      function getAdminAuth() {
+        try {
+          const a = JSON.parse(localStorage.getItem(ADMIN_AUTH_KEY) || 'null');
+          return a && a.hash && a.salt ? a : null;
+        } catch (_) { return null; }
+      }
+      async function setAdminPassword(password) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const hash = await adminDeriveHash(password, salt, ADMIN_PBKDF2_ITERATIONS);
+        const auth = { salt: bytesToB64(salt), hash, iterations: ADMIN_PBKDF2_ITERATIONS, updatedAt: new Date().toISOString() };
+        localStorage.setItem(ADMIN_AUTH_KEY, JSON.stringify(auth));
+        if (admin.cloud.status === 'ok') {
+          const ok = await pushAdminRow('auth', auth);
+          if (!ok) showToast('La contraseña se guardó en este equipo, pero no se pudo subir a Supabase.', 'warning');
+        }
+      }
+      async function verifyAdminPassword(password) {
+        const auth = getAdminAuth();
+        if (!auth) return false;
+        const hash = await adminDeriveHash(password, b64ToBytes(auth.salt), auth.iterations || ADMIN_PBKDF2_ITERATIONS);
+        // comparación de longitud constante
+        if (hash.length !== auth.hash.length) return false;
+        let diff = 0;
+        for (let i = 0; i < hash.length; i++) diff |= hash.charCodeAt(i) ^ auth.hash.charCodeAt(i);
+        return diff === 0;
+      }
+
+      // ---------- Costos fijos ----------
+      function getFixedCosts() {
+        const base = {};
+        FIXED_COST_ITEMS.forEach(it => { base[it.key] = 0; });
+        try {
+          const saved = JSON.parse(localStorage.getItem(ADMIN_COSTS_KEY) || '{}');
+          FIXED_COST_ITEMS.forEach(it => { base[it.key] = Math.max(0, parseNum(saved[it.key])); });
+        } catch (_) {}
+        return base;
+      }
+      function saveFixedCosts(costs) {
+        const payload = { ...costs, updatedAt: new Date().toISOString() };
+        try { localStorage.setItem(ADMIN_COSTS_KEY, JSON.stringify(payload)); } catch (_) {}
+        if (admin.cloud.status === 'ok') {
+          clearTimeout(admin.costsPushTimer);
+          admin.costsPushTimer = setTimeout(async () => {
+            const ok = await pushAdminRow('costos', readAdminLocalJSON(ADMIN_COSTS_KEY) || payload);
+            if (!ok) showToast('Costos guardados en este equipo, pero no se pudieron subir a Supabase.', 'warning');
+          }, 1200);
+        }
+      }
+      function totalFixedMonthly(costs) {
+        return FIXED_COST_ITEMS.reduce((s, it) => s + (costs[it.key] || 0), 0);
+      }
+
+      // ---------- Apertura / bloqueo ----------
+      function openAdminPanel() {
+        const panel = document.getElementById('adminPanel');
+        if (!panel) return;
+        panel.classList.remove('hidden');
+        panel.classList.add('flex');
+        document.body.style.overflow = 'hidden';
+        if (admin.unlocked) {
+          showAdminDashboard();
+          return;
+        }
+        admin.cloud = { status: state.cloud.connected ? 'checking' : (state.cloud.configured ? 'offline' : 'off'), message: '' };
+        showAdminLockScreen();
+        if (state.cloud.connected) {
+          syncAdminFromCloud().then(() => {
+            if (!admin.unlocked && !panel.classList.contains('hidden')) showAdminLockScreen();
+          });
+        }
+      }
+
+      function closeAdminPanel() {
+        lockAdminPanel(false);
+        const panel = document.getElementById('adminPanel');
+        panel?.classList.add('hidden');
+        panel?.classList.remove('flex');
+        document.body.style.overflow = '';
+      }
+
+      function lockAdminPanel(showLock = true) {
+        admin.unlocked = false;
+        destroyAdminCharts();
+        const dash = document.getElementById('adminDashboard');
+        if (dash) { dash.innerHTML = ''; dash.classList.add('hidden'); }
+        document.getElementById('adminFilters')?.classList.add('hidden');
+        document.getElementById('adminFilters')?.classList.remove('flex');
+        if (showLock) showAdminLockScreen();
+      }
+
+      // Decide si el formulario de acceso se puede usar según el estado de la nube
+      function getAdminAccessGate(isSetup) {
+        const st = admin.cloud.status;
+        const email = escapeHTML(state.cloud.user?.email || '');
+        if (st === 'checking') {
+          return { blocked: true, tone: 'info', note: '⏳ Verificando permisos en Supabase...' };
+        }
+        if (st === 'not-admin') {
+          return { blocked: true, tone: 'bad', note: `⛔ El usuario <b>${email}</b> no está autorizado para el panel administrativo. Pide al administrador que agregue tu correo en Supabase.` };
+        }
+        if (isSetup && (st === 'offline' || st === 'error')) {
+          return { blocked: true, tone: 'warn', note: st === 'offline'
+            ? '☁️ Inicia sesión en la nube (botón de la barra superior) para configurar o recuperar la contraseña del panel.'
+            : `⚠️ No se pudo verificar en Supabase (${escapeHTML(admin.cloud.message)}). Revisa la conexión y vuelve a abrir el panel.` };
+        }
+        if (st === 'not-installed') {
+          return { blocked: false, tone: 'warn', note: '⚠️ El panel aún no está activado en Supabase: la contraseña solo quedará en este equipo. <button type="button" data-admin-open-sql class="underline font-bold">Activar en Supabase</button>' };
+        }
+        if (st === 'ok') {
+          return { blocked: false, tone: 'good', note: `✓ Sincronizado con Supabase · ${email}` };
+        }
+        if (st === 'error') {
+          return { blocked: false, tone: 'warn', note: '⚠️ Sin respuesta de Supabase: se usará la contraseña guardada en este equipo.' };
+        }
+        return { blocked: false, tone: '', note: '' };
+      }
+
+      function showAdminLockScreen() {
+        const isSetup = !getAdminAuth();
+        const gate = getAdminAccessGate(isSetup);
+        const noteEl = document.getElementById('adminLockCloudNote');
+        if (noteEl) {
+          const toneCls = {
+            good: 'text-[#006c10] bg-emerald-50 border border-emerald-200',
+            warn: 'text-amber-900 bg-amber-50 border border-amber-200',
+            bad: 'text-[#dc3c3d] bg-red-50 border border-red-100 font-semibold',
+            info: 'text-slate-600 bg-[#F4F6F9] border border-[#E9ECEF]'
+          }[gate.tone] || '';
+          noteEl.className = `${gate.note ? '' : 'hidden '}text-[11px] leading-snug rounded-lg px-3 py-2 ${toneCls}`;
+          noteEl.innerHTML = gate.note;
+          noteEl.querySelector('[data-admin-open-sql]')?.addEventListener('click', openAdminSqlDialog);
+        }
+        ['adminPwdInput', 'adminPwdConfirm', 'adminLockSubmit'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.disabled = gate.blocked;
+        });
+        admin.gateBlocked = gate.blocked;
+        document.getElementById('adminLockScreen')?.classList.remove('hidden');
+        document.getElementById('adminDashboard')?.classList.add('hidden');
+        document.getElementById('adminLockTitle').textContent = isSetup ? 'Crea la contraseña del panel' : 'Acceso restringido';
+        document.getElementById('adminLockSubtitle').textContent = isSetup
+          ? 'Es la primera vez que se abre el panel en este equipo. Define una contraseña (mín. 6 caracteres) y compártela solo con quien autorices.'
+          : 'Ingresa la contraseña del panel administrativo.';
+        document.getElementById('adminPwdConfirmWrap')?.classList.toggle('hidden', !isSetup);
+        const confirm = document.getElementById('adminPwdConfirm');
+        if (confirm) { confirm.required = isSetup; confirm.value = ''; }
+        const pwd = document.getElementById('adminPwdInput');
+        if (pwd) {
+          pwd.value = '';
+          pwd.autocomplete = isSetup ? 'new-password' : 'current-password';
+          setTimeout(() => pwd.focus(), 50);
+        }
+        document.getElementById('adminLockSubmit').textContent = isSetup ? 'Crear contraseña y entrar' : 'Entrar al panel';
+        setAdminLockError('');
+      }
+
+      function setAdminLockError(msg) {
+        const el = document.getElementById('adminLockError');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.toggle('hidden', !msg);
+      }
+
+      async function handleAdminLockSubmit(e) {
+        e.preventDefault();
+        if (!window.crypto?.subtle) {
+          setAdminLockError('Este navegador no permite el cifrado seguro (abre la app desde https:// o desde el archivo local en Chrome/Edge).');
+          return;
+        }
+        if (admin.gateBlocked) return;
+        const now = Date.now();
+        if (admin.lockedUntil > now) {
+          setAdminLockError(`Demasiados intentos. Espera ${Math.ceil((admin.lockedUntil - now) / 1000)} segundos.`);
+          return;
+        }
+        const pwd = document.getElementById('adminPwdInput')?.value || '';
+        const btn = document.getElementById('adminLockSubmit');
+        if (btn) btn.disabled = true;
+        try {
+          if (!getAdminAuth()) {
+            const confirm = document.getElementById('adminPwdConfirm')?.value || '';
+            if (pwd.length < 6) { setAdminLockError('La contraseña debe tener al menos 6 caracteres.'); return; }
+            if (pwd !== confirm) { setAdminLockError('Las contraseñas no coinciden.'); return; }
+            await setAdminPassword(pwd);
+            showToast('Contraseña del panel creada. Guárdala en un lugar seguro.', 'success');
+          } else {
+            const ok = await verifyAdminPassword(pwd);
+            if (!ok) {
+              admin.failedAttempts += 1;
+              if (admin.failedAttempts >= 5) {
+                admin.lockedUntil = Date.now() + 30000;
+                admin.failedAttempts = 0;
+                setAdminLockError('Contraseña incorrecta. Panel bloqueado por 30 segundos.');
+              } else {
+                setAdminLockError('Contraseña incorrecta.');
+              }
+              const input = document.getElementById('adminPwdInput');
+              if (input) { input.value = ''; input.focus(); }
+              return;
+            }
+          }
+          admin.failedAttempts = 0;
+          admin.unlocked = true;
+          showAdminDashboard();
+        } catch (err) {
+          console.error('Error en acceso al panel:', err);
+          setAdminLockError('No se pudo verificar la contraseña en este navegador.');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      async function handleAdminChangePwd(e) {
+        e.preventDefault();
+        const errEl = document.getElementById('adminPwdDialogError');
+        const setErr = (m) => { if (errEl) { errEl.textContent = m; errEl.classList.toggle('hidden', !m); } };
+        const cur = document.getElementById('adminPwdCurrent').value;
+        const n1 = document.getElementById('adminPwdNew').value;
+        const n2 = document.getElementById('adminPwdNew2').value;
+        if (!(await verifyAdminPassword(cur))) { setErr('La contraseña actual no es correcta.'); return; }
+        if (n1.length < 6) { setErr('La nueva contraseña debe tener al menos 6 caracteres.'); return; }
+        if (n1 !== n2) { setErr('Las contraseñas nuevas no coinciden.'); return; }
+        await setAdminPassword(n1);
+        toggleAdminPwdDialog(false);
+        showToast('Contraseña del panel actualizada.', 'success');
+      }
+
+      function toggleAdminPwdDialog(open) {
+        const dlg = document.getElementById('adminPwdDialog');
+        if (!dlg) return;
+        dlg.classList.toggle('hidden', !open);
+        dlg.classList.toggle('flex', open);
+        ['adminPwdCurrent', 'adminPwdNew', 'adminPwdNew2'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+        const errEl = document.getElementById('adminPwdDialogError');
+        if (errEl) errEl.classList.add('hidden');
+        if (open) setTimeout(() => document.getElementById('adminPwdCurrent')?.focus(), 50);
+      }
+
+      // ---------- Cálculos del negocio ----------
+      function monthKeyOf(iso) {
+        const m = String(iso || '').match(/^(\d{4})-(\d{2})/);
+        return m ? `${m[1]}-${m[2]}` : null;
+      }
+      function monthKeyFromDate(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      }
+      function monthLabel(key) {
+        const [y, m] = key.split('-');
+        return `${MONTH_NAMES_ES[Number(m) - 1]} ${y.slice(2)}`;
+      }
+      function lastNMonthKeys(n, endDate = new Date()) {
+        const keys = [];
+        for (let i = n - 1; i >= 0; i--) {
+          keys.push(monthKeyFromDate(new Date(endDate.getFullYear(), endDate.getMonth() - i, 1)));
+        }
+        return keys;
+      }
+
+      function getBusinessOrders() {
+        return state.orders.filter(o => !o._isSample);
+      }
+
+      function getPeriodInfo(period) {
+        const now = new Date();
+        const curKey = monthKeyFromDate(now);
+        if (period === 'prev') {
+          const k = monthKeyFromDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+          return { keys: [k], label: monthLabel(k), months: 1 };
+        }
+        if (period === '3m') {
+          const keys = lastNMonthKeys(3, now);
+          return { keys, label: 'Últimos 3 meses', months: 3 };
+        }
+        if (period === 'ytd') {
+          const keys = lastNMonthKeys(now.getMonth() + 1, now);
+          return { keys, label: `Año ${now.getFullYear()}`, months: keys.length };
+        }
+        if (period === 'all') {
+          const allKeys = getBusinessOrders().map(o => monthKeyOf(o.dateIn)).filter(Boolean).sort();
+          const first = allKeys[0] || curKey;
+          const [fy, fm] = first.split('-').map(Number);
+          const span = Math.max(1, (now.getFullYear() - fy) * 12 + (now.getMonth() + 1 - fm) + 1);
+          return { keys: null, label: 'Todo el historial', months: span };
+        }
+        return { keys: [curKey], label: `${monthLabel(curKey)} (mes en curso)`, months: 1 };
+      }
+
+      function orderMetrics(o) {
+        const f = computeOrderFinancials(o);
+        const div = 1 + IVA_RATE;
+        const netLabor = f.laborTotalSale / div;
+        const netParts = f.partsTotalSale / div;
+        const netPartsCost = f.partsTotalCost / div;
+        const netRevenue = netLabor + netParts;
+        return {
+          f,
+          netLabor,
+          netParts,
+          netPartsCost,
+          netRevenue,
+          grossProfit: netRevenue - netPartsCost,
+          hours: f.activeLabor.reduce((s, r) => s + r.hours, 0)
+        };
+      }
+
+      function summarizeOrders(list) {
+        const acc = { count: 0, netRevenue: 0, netLabor: 0, netParts: 0, netPartsCost: 0, grossProfit: 0, hours: 0 };
+        list.forEach(o => {
+          const m = orderMetrics(o);
+          if (m.netRevenue <= 0 && m.netPartsCost <= 0) return;
+          acc.count += 1;
+          acc.netRevenue += m.netRevenue;
+          acc.netLabor += m.netLabor;
+          acc.netParts += m.netParts;
+          acc.netPartsCost += m.netPartsCost;
+          acc.grossProfit += m.grossProfit;
+          acc.hours += m.hours;
+        });
+        acc.grossMarginPct = acc.netRevenue > 0 ? (acc.grossProfit / acc.netRevenue) * 100 : null;
+        acc.partsMarginPct = acc.netParts > 0 ? ((acc.netParts - acc.netPartsCost) / acc.netParts) * 100 : null;
+        return acc;
+      }
+
+      function computeAdminData() {
+        const costs = getFixedCosts();
+        const fixedMonthly = totalFixedMonthly(costs);
+        const period = getPeriodInfo(admin.period);
+        const all = getBusinessOrders();
+        const inKeys = (k) => (period.keys ? period.keys.includes(k) : true);
+        const inPeriod = all.filter(o => inKeys(monthKeyOf(o.dateIn)));
+
+        // El ingreso se reconoce cuando la orden se cierra y se entrega (fecha de cierre)
+        const delivered = all.filter(o => o.status === 'Entregada');
+        const revenueOrders = delivered.filter(o => inKeys(monthKeyOf(revenueDateOf(o))));
+        const deliveredWithoutClose = revenueOrders.filter(o => !o.closedAt).length;
+
+        // Trabajo en curso (aprobado, aún sin entregar) y cotizaciones pendientes: foto actual
+        const inProgressOrders = all.filter(o => ['En Ejecución', 'Listo para Entrega'].includes(o.status));
+        const pendingQuotes = all.filter(o => PRE_APPROVAL_STATUSES.includes(o.status));
+        const inProgress = summarizeOrders(inProgressOrders);
+        const pendingQ = summarizeOrders(pendingQuotes);
+        const sum = summarizeOrders(revenueOrders);
+        const fixedPeriod = fixedMonthly * period.months;
+        const operatingProfit = sum.grossProfit - fixedPeriod;
+        const operatingMarginPct = sum.netRevenue > 0 ? (operatingProfit / sum.netRevenue) * 100 : null;
+
+        // Margen bruto de referencia para punto de equilibrio (período → histórico)
+        let marginRatio = sum.grossMarginPct !== null ? sum.grossMarginPct / 100 : null;
+        let marginSource = 'del período';
+        if (marginRatio === null || marginRatio <= 0) {
+          const hist = summarizeOrders(delivered);
+          marginRatio = hist.grossMarginPct !== null && hist.grossMarginPct > 0 ? hist.grossMarginPct / 100 : null;
+          marginSource = 'histórico';
+        }
+        const breakevenRevenue = marginRatio ? fixedPeriod / marginRatio : null;
+        const avgTicket = sum.count > 0 ? sum.netRevenue / sum.count : null;
+        const breakevenOrders = breakevenRevenue !== null && avgTicket ? Math.ceil(breakevenRevenue / avgTicket) : null;
+
+        // Serie mensual
+        const nMonths = (admin.period === 'ytd' || admin.period === 'all') ? 12 : 6;
+        const endDate = admin.period === 'prev' ? new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1) : new Date();
+        const monthKeys = lastNMonthKeys(nMonths, endDate);
+        const monthly = monthKeys.map(k => {
+          const s = summarizeOrders(delivered.filter(o => monthKeyOf(revenueDateOf(o)) === k));
+          return {
+            key: k,
+            label: monthLabel(k),
+            revenue: s.netRevenue,
+            totalCost: s.netPartsCost + fixedMonthly,
+            operating: s.grossProfit - fixedMonthly,
+            count: s.count
+          };
+        });
+
+        // Órdenes por estado (todas las del período)
+        const byStatus = STATUS_LIST.map(st => {
+          const list = inPeriod.filter(o => o.status === st);
+          const s = summarizeOrders(list);
+          return { status: st, count: list.length, value: s.netRevenue };
+        });
+
+        // Ventas por persona que atendió al cliente (orden fijo: Pedro, Ronald, Otro, Sin registrar)
+        const techMap = new Map();
+        revenueOrders.forEach(o => {
+          const m = orderMetrics(o);
+          if (m.netRevenue <= 0) return;
+          const name = ATTENDED_BY_OPTIONS.includes(o.attendedBy) ? o.attendedBy : 'Sin registrar';
+          const t = techMap.get(name) || { name, labor: 0, hours: 0, orders: 0 };
+          t.labor += m.netRevenue; t.hours += m.hours; t.orders += 1;
+          techMap.set(name, t);
+        });
+        const technicians = [...ATTENDED_BY_OPTIONS, 'Sin registrar'].map(n => techMap.get(n)).filter(Boolean);
+
+        // Inventario / compras: foto actual de órdenes no entregadas
+        const openOrders = all.filter(o => o.status !== 'Entregada');
+        const reqByStatus = REQ_STATUS_LIST.map(st => ({ status: st, value: 0, items: 0 }));
+        const supplierMap = new Map();
+        openOrders.forEach(o => {
+          (o.requisition?.items || []).forEach(it => {
+            const cost = Math.max(0, parseNum(it.cost));
+            const row = reqByStatus.find(r => r.status === it.status) || reqByStatus[0];
+            row.value += cost; row.items += 1;
+          });
+        });
+        inPeriod.forEach(o => {
+          (o.requisition?.items || []).forEach(it => {
+            if (!['Comprado', 'Recibido en Taller'].includes(it.status)) return;
+            const name = (it.supplier || o.requisition?.mainSupplier || '').trim() || 'Sin proveedor';
+            supplierMap.set(name, (supplierMap.get(name) || 0) + Math.max(0, parseNum(it.cost)));
+          });
+        });
+        const inShopValue = reqByStatus.filter(r => ['Comprado', 'Recibido en Taller'].includes(r.status)).reduce((s, r) => s + r.value, 0);
+        const toBuyValue = reqByStatus.filter(r => ['Pendiente', 'Solicitado'].includes(r.status)).reduce((s, r) => s + r.value, 0);
+        const suppliers = [...supplierMap.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 5);
+
+        // Repuestos más vendidos (período, base de ingreso)
+        const partMap = new Map();
+        revenueOrders.forEach(o => {
+          computeOrderFinancials(o).activeParts.forEach(p => {
+            const desc = (p.description || '').trim();
+            if (!desc) return;
+            const key = desc.toLowerCase();
+            const r = partMap.get(key) || { desc, qty: 0, sale: 0, cost: 0 };
+            r.qty += p.qty; r.sale += p.rowTotalSale / (1 + IVA_RATE); r.cost += p.rowTotalCost / (1 + IVA_RATE);
+            partMap.set(key, r);
+          });
+        });
+        const topParts = [...partMap.values()].sort((a, b) => b.sale - a.sale).slice(0, 6);
+
+        // Alertas de margen bajo
+        const lowMargin = inPeriod
+          .map(o => ({ o, f: computeOrderFinancials(o) }))
+          .filter(x => x.f.isMarginAlert && x.o.status !== 'En Diagnóstico')
+          .sort((a, b) => a.f.partsMarginPct - b.f.partsMarginPct)
+          .slice(0, 8);
+
+        return {
+          costs, fixedMonthly, fixedPeriod, period, sum, operatingProfit, operatingMarginPct,
+          breakevenRevenue, breakevenOrders, marginSource, avgTicket, monthly, byStatus,
+          technicians, reqByStatus, inShopValue, toBuyValue, suppliers, topParts, lowMargin,
+          inProgress, pendingQ, deliveredWithoutClose,
+          openOrdersCount: openOrders.length
+        };
+      }
+
+      // ---------- Formatos ----------
+      function fmtPct(v, digits = 1) {
+        return v === null || v === undefined || !Number.isFinite(v) ? '—' : `${v.toFixed(digits).replace('.', ',')}%`;
+      }
+      function fmtCompactCOP(v) {
+        const n = Number(v) || 0;
+        const a = Math.abs(n);
+        const sign = n < 0 ? '-' : '';
+        if (a >= 1e9) return `${sign}$${(a / 1e9).toFixed(1).replace('.', ',')} MM`;
+        if (a >= 1e6) return `${sign}$${(a / 1e6).toFixed(1).replace('.', ',')} M`;
+        if (a >= 1e3) return `${sign}$${Math.round(a / 1e3)} mil`;
+        return `${sign}$${Math.round(a)}`;
+      }
+
+      // ---------- Render del dashboard ----------
+      function showAdminDashboard() {
+        document.getElementById('adminLockScreen')?.classList.add('hidden');
+        const dash = document.getElementById('adminDashboard');
+        dash?.classList.remove('hidden');
+        const filters = document.getElementById('adminFilters');
+        filters?.classList.remove('hidden');
+        filters?.classList.add('flex');
+        document.getElementById('adminPeriodSelect').value = admin.period;
+        renderAdminDashboard();
+      }
+
+      function kpiTile({ label, value, sub = '', tone = '', icon = '' }) {
+        const toneCls = tone === 'good' ? 'text-[#006c10]' : tone === 'bad' ? 'text-[#dc3c3d]' : 'text-[#13294B]';
+        return `
+          <div class="bg-white rounded-2xl border border-[#E9ECEF] p-4 shadow-sm min-w-0">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">${label}</p>
+            <p class="mt-1.5 font-display font-extrabold text-xl xl:text-2xl ${toneCls} truncate">${icon}${value}</p>
+            <p class="mt-1 text-xs text-slate-500 leading-snug">${sub}</p>
+          </div>`;
+      }
+
+      function card(title, subtitle, body, extraCls = '') {
+        return `
+          <section class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 min-w-0 ${extraCls}">
+            <header class="mb-3">
+              <h3 class="font-display font-bold text-sm text-[#13294B]">${title}</h3>
+              ${subtitle ? `<p class="text-xs text-slate-500 mt-0.5">${subtitle}</p>` : ''}
+            </header>
+            ${body}
+          </section>`;
+      }
+
+      function renderAdminDashboard() {
+        const dash = document.getElementById('adminDashboard');
+        if (!dash || !admin.unlocked) return;
+        const d = computeAdminData();
+        const s = d.sum;
+        const opGood = d.operatingProfit >= 0;
+        const beProgress = d.breakevenRevenue ? Math.min(100, (s.netRevenue / d.breakevenRevenue) * 100) : null;
+        const beGap = d.breakevenRevenue ? Math.max(0, d.breakevenRevenue - s.netRevenue) : null;
+        const ordersMissing = (beGap && d.avgTicket) ? Math.ceil(beGap / d.avgTicket) : 0;
+        const noFixed = d.fixedMonthly <= 0;
+
+        const kpis = [
+          kpiTile({ label: 'Ingresos netos (sin IVA)', value: formatCOP(s.netRevenue), sub: `${s.count} orden(es) entregada(s) · ${escapeHTML(d.period.label)}` }),
+          kpiTile({ label: 'Utilidad bruta', value: formatCOP(s.grossProfit), sub: `Margen bruto ${fmtPct(s.grossMarginPct)} · repuestos ${fmtPct(s.partsMarginPct)}` }),
+          kpiTile({ label: 'Costos fijos del período', value: formatCOP(d.fixedPeriod), sub: `${formatCOP(d.fixedMonthly)}/mes × ${d.period.months} mes(es)` }),
+          kpiTile({
+            label: 'Utilidad operativa',
+            value: formatCOP(d.operatingProfit),
+            tone: opGood ? 'good' : 'bad',
+            icon: opGood ? '▲ ' : '▼ ',
+            sub: `${opGood ? 'Ganancia' : 'Pérdida'} · margen operativo ${fmtPct(d.operatingMarginPct)}`
+          }),
+          kpiTile({ label: 'Ticket promedio', value: d.avgTicket ? formatCOP(d.avgTicket) : '—', sub: s.hours > 0 ? `${s.hours.toLocaleString('es-CO')} h facturadas · ${formatCOP(s.netLabor / s.hours)}/h` : 'Sin horas de mano de obra' }),
+          kpiTile({ label: 'Inventario en taller', value: formatCOP(d.inShopValue), sub: `Repuestos comprados/recibidos en ${d.openOrdersCount} orden(es) abiertas` }),
+          kpiTile({ label: 'Trabajo en curso (por entregar)', value: formatCOP(d.inProgress.netRevenue), sub: `${d.inProgress.count} orden(es) aprobada(s) aún sin entregar · hoy` }),
+          kpiTile({ label: 'Cotizaciones por aprobar', value: formatCOP(d.pendingQ.netRevenue), sub: `${d.pendingQ.count} presupuesto(s) esperando respuesta del cliente · hoy` })
+        ].join('');
+
+        const beBody = d.breakevenRevenue === null
+          ? `<p class="text-sm text-slate-500">${noFixed ? 'Registra tus costos fijos para calcular el punto de equilibrio.' : 'Aún no hay ventas con margen para calcularlo.'}</p>`
+          : `
+            <div class="space-y-3">
+              <div>
+                <p class="text-xs text-slate-500">Ventas netas necesarias para cubrir costos fijos</p>
+                <p class="font-display font-extrabold text-2xl text-[#13294B]">${formatCOP(d.breakevenRevenue)}</p>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-semibold text-slate-600 mb-1">
+                  <span>Alcanzado: ${formatCOP(s.netRevenue)}</span><span>${fmtPct(beProgress, 0)}</span>
+                </div>
+                <div class="h-3 rounded-full bg-[#E9ECEF] overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(beProgress)}">
+                  <div class="h-full rounded-full" style="width:${beProgress}%; background:${beProgress >= 100 ? VIZ.good : VIZ.s1};"></div>
+                </div>
+              </div>
+              <ul class="text-xs text-slate-600 space-y-1.5">
+                ${beGap > 0
+                  ? `<li>⚠️ Faltan <b>${formatCOP(beGap)}</b> en ventas${ordersMissing ? ` (≈ <b>${ordersMissing}</b> órdenes más al ticket promedio)` : ''}.</li>`
+                  : `<li>✅ Punto de equilibrio superado: los costos fijos del período están cubiertos.</li>`}
+                ${d.breakevenOrders ? `<li>Equivale a ≈ <b>${d.breakevenOrders}</b> órdenes en el período.</li>` : ''}
+                <li>Calculado con el margen bruto ${d.marginSource} (ingresos − costo de repuestos).</li>
+              </ul>
+            </div>`;
+
+        const costInputs = FIXED_COST_ITEMS.map(it => `
+          <label class="flex items-center justify-between gap-3">
+            <span class="text-xs font-semibold text-[#13294B]">${it.label}</span>
+            <span class="relative w-40 shrink-0">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">$</span>
+              <input type="text" inputmode="numeric" data-fixed-cost="${it.key}" value="${d.costs[it.key] ? Math.round(d.costs[it.key]).toLocaleString('es-CO') : ''}" placeholder="0"
+                class="w-full pl-6 pr-3 py-2 text-sm text-right tabular-nums border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+            </span>
+          </label>`).join('');
+
+        const costsBody = `
+          <div class="space-y-2.5">${costInputs}</div>
+          <div class="mt-4 pt-3 border-t border-[#E9ECEF] flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Total mensual</span>
+            <span id="adminFixedTotal" class="font-display font-extrabold text-lg text-[#13294B] tabular-nums">${formatCOP(d.fixedMonthly)}</span>
+          </div>
+          <p class="mt-2 text-[11px] text-slate-400">Valores mensuales. Se guardan automáticamente en este equipo y recalculan todo el panel.</p>`;
+
+        const statusRows = d.byStatus.map(r => `
+          <tr class="border-t border-[#E9ECEF]">
+            <td class="py-2 pr-2"><span class="inline-block whitespace-nowrap px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[r.status] || ''}">${r.status}</span></td>
+            <td class="py-2 text-right tabular-nums font-semibold">${r.count}</td>
+            <td class="py-2 pl-2 text-right tabular-nums">${formatCOP(r.value)}</td>
+          </tr>`).join('');
+
+        const partsRows = d.topParts.length ? d.topParts.map(p => {
+          const m = p.sale > 0 ? ((p.sale - p.cost) / p.sale) * 100 : null;
+          const low = m !== null && m < MIN_PARTS_MARGIN;
+          return `
+            <tr class="border-t border-[#E9ECEF]">
+              <td class="py-2 pr-2 max-w-[220px] truncate" title="${escapeHTML(p.desc)}">${escapeHTML(p.desc)}</td>
+              <td class="py-2 text-right tabular-nums">${p.qty.toLocaleString('es-CO')}</td>
+              <td class="py-2 pl-2 text-right tabular-nums">${formatCOP(p.sale)}</td>
+              <td class="py-2 pl-2 text-right tabular-nums font-semibold ${low ? 'text-[#dc3c3d]' : 'text-[#006c10]'}">${low ? '▼ ' : ''}${fmtPct(m, 0)}</td>
+            </tr>`;
+        }).join('') : `<tr><td colspan="4" class="py-4 text-center text-slate-400">Sin repuestos vendidos en el período.</td></tr>`;
+
+        const supplierRows = d.suppliers.length ? d.suppliers.map(sp => `
+          <li class="flex justify-between gap-3 text-xs"><span class="truncate">${escapeHTML(sp.name)}</span><span class="tabular-nums font-semibold text-[#13294B]">${formatCOP(sp.value)}</span></li>`).join('')
+          : '<li class="text-xs text-slate-400">Sin compras registradas en el período.</li>';
+
+        const alertRows = d.lowMargin.length ? d.lowMargin.map(({ o, f }) => `
+          <tr class="border-t border-[#E9ECEF] hover:bg-[#F4F6F9] cursor-pointer" data-admin-open-order="${escapeHTML(o.id)}">
+            <td class="py-2 pr-2 font-semibold text-[#13294B]">${escapeHTML(o.orderNumber)}</td>
+            <td class="py-2 pr-2">${escapeHTML((o.vehicle?.plate || 'SIN PLACA').toUpperCase())}</td>
+            <td class="py-2 pr-2 max-w-[180px] truncate">${escapeHTML(o.client?.name || '—')}</td>
+            <td class="py-2 pr-2 text-xs">${escapeHTML(o.status)}</td>
+            <td class="py-2 text-right tabular-nums font-bold text-[#dc3c3d]">▼ ${fmtPct(f.partsMarginPct)}</td>
+          </tr>`).join('')
+          : `<tr><td colspan="5" class="py-4 text-center text-[#006c10] font-semibold">✓ Ninguna orden del período tiene margen de repuestos menor al ${MIN_PARTS_MARGIN}%.</td></tr>`;
+
+        const chartBox = (id, h = 'h-64', label = '') => `<div class="relative ${h}"><canvas id="${id}" role="img" aria-label="${label}"></canvas></div>`;
+        const noChartLib = typeof window.Chart === 'undefined';
+
+        dash.innerHTML = `
+          ${adminCloudBannerHTML()}
+          ${noFixed ? `
+            <div class="flex items-start gap-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 text-sm">
+              <span class="font-bold">⚠️</span>
+              <span>Aún no has registrado costos fijos. Ingrésalos en el recuadro <b>Costos fijos mensuales</b> para ver la utilidad operativa y el punto de equilibrio reales.</span>
+            </div>` : ''}
+          ${noChartLib ? `<div class="bg-red-50 border border-red-200 text-red-800 rounded-2xl px-4 py-3 text-sm">No se pudo cargar la librería de gráficos (revisa la conexión a internet). Las cifras siguen disponibles.</div>` : ''}
+
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${kpis}</div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+            ${card('Evolución mensual', `Ingresos netos por mes de entrega, costos totales (repuestos + fijos) y utilidad operativa · últimos ${d.monthly.length} meses`, chartBox('adminChartMonthly', 'h-72', 'Gráfico de evolución mensual'), 'xl:col-span-2')}
+            ${card('Punto de equilibrio', escapeHTML(d.period.label), beBody)}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            ${card('Costos fijos mensuales', 'Simula escenarios cambiando los valores', costsBody)}
+            ${card('Composición de costos fijos', 'Peso de cada rubro en el total mensual', noFixed ? '<p class="text-sm text-slate-400 py-10 text-center">Sin costos fijos registrados.</p>' : chartBox('adminChartFixed', 'h-64', 'Gráfico de composición de costos fijos'))}
+            ${card('Mezcla de ingresos', 'Mano de obra vs. repuestos (sin IVA)', s.netRevenue > 0 ? chartBox('adminChartMix', 'h-64', 'Gráfico de mezcla de ingresos') : '<p class="text-sm text-slate-400 py-10 text-center">Sin ingresos en el período.</p>')}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            ${card('Órdenes por estado', `Todas las órdenes ingresadas en el período · valor cotizado sin IVA`, `
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                ${chartBox('adminChartStatus', 'h-56', 'Gráfico de valor por estado')}
+                <table class="w-full text-sm"><thead><tr class="text-[11px] uppercase text-slate-500"><th class="text-left pb-1">Estado</th><th class="text-right pb-1">Órdenes</th><th class="text-right pb-1">Valor</th></tr></thead><tbody>${statusRows}</tbody></table>
+              </div>`)}
+            ${card('Ventas por quién atendió', 'Ingresos netos (sin IVA) según quién atendió al cliente', d.technicians.length ? chartBox('adminChartTech', 'h-56', 'Gráfico de ventas por quién atendió') : '<p class="text-sm text-slate-400 py-10 text-center">Sin ventas en el período.</p>')}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            ${card('Inventario y compras de repuestos', 'Estado actual en órdenes no entregadas (valor de requisiciones)', `
+              ${chartBox('adminChartReq', 'h-48', 'Gráfico de compras por estado')}
+              <div class="grid grid-cols-2 gap-3 mt-3">
+                <div class="rounded-xl bg-[#F4F6F9] p-3"><p class="text-[11px] text-slate-500 font-semibold">Por comprar</p><p class="font-display font-bold text-[#13294B]">${formatCOP(d.toBuyValue)}</p></div>
+                <div class="rounded-xl bg-[#F4F6F9] p-3"><p class="text-[11px] text-slate-500 font-semibold">En taller</p><p class="font-display font-bold text-[#13294B]">${formatCOP(d.inShopValue)}</p></div>
+              </div>`)}
+            ${card('Repuestos más vendidos', 'Por venta neta en el período', `
+              <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-[11px] uppercase text-slate-500"><th class="text-left pb-1">Repuesto</th><th class="text-right pb-1">Cant.</th><th class="text-right pb-1">Venta</th><th class="text-right pb-1">Margen</th></tr></thead><tbody>${partsRows}</tbody></table></div>`)}
+            ${card('Principales proveedores', 'Compras (comprado/recibido) en el período', `<ul class="space-y-2">${supplierRows}</ul>`)}
+          </div>
+
+          ${card(`Alertas: margen de repuestos menor al ${MIN_PARTS_MARGIN}%`, 'Haz clic en una orden para abrirla', `
+            <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-[11px] uppercase text-slate-500"><th class="text-left pb-1">OT</th><th class="text-left pb-1">Placa</th><th class="text-left pb-1">Cliente</th><th class="text-left pb-1">Estado</th><th class="text-right pb-1">Margen</th></tr></thead><tbody>${alertRows}</tbody></table></div>`)}
+
+          <p class="text-[11px] text-slate-400 leading-relaxed pb-4">
+            Cifras sin IVA (los precios de la app incluyen IVA 19%; se descuenta tanto en ventas como en costo de repuestos).
+            Los ingresos, la utilidad, los repuestos vendidos y las ventas por persona se reconocen en la <b>fecha de cierre y entrega</b> de cada orden (estado "Entregada").
+            Las secciones "Órdenes por estado", "Alertas" y "Proveedores" usan la fecha de ingreso de la orden. Los costos fijos usan los valores mensuales actuales para todos los meses.
+            ${d.deliveredWithoutClose ? `<b>${d.deliveredWithoutClose} orden(es) entregada(s) no tienen fecha de cierre registrada</b> (son anteriores a este cambio) y se cuentan con su fecha de ingreso; puedes corregirlas con "Corregir fechas" en cada orden.` : ''}
+            ${state.orders.some(o => o._isSample) ? 'La orden de demostración no se incluye en los cálculos.' : ''}
+          </p>
+        `;
+
+        // Eventos: costos fijos
+        dash.querySelectorAll('[data-fixed-cost]').forEach(input => {
+          input.addEventListener('input', (e) => {
+            const digits = e.target.value.replace(/\D/g, '');
+            e.target.value = digits ? Number(digits).toLocaleString('es-CO') : '';
+            const costs = getFixedCosts();
+            costs[e.target.dataset.fixedCost] = digits ? Number(digits) : 0;
+            saveFixedCosts(costs);
+            const totalEl = document.getElementById('adminFixedTotal');
+            if (totalEl) totalEl.textContent = formatCOP(totalFixedMonthly(costs));
+            clearTimeout(admin.costsSaveTimer);
+            admin.costsSaveTimer = setTimeout(() => {
+              const focusedKey = document.activeElement?.dataset?.fixedCost;
+              renderAdminDashboard();
+              if (focusedKey) {
+                const el = document.querySelector(`[data-fixed-cost="${focusedKey}"]`);
+                if (el) { el.focus(); const len = el.value.length; el.setSelectionRange(len, len); }
+              }
+            }, 700);
+          });
+        });
+
+        dash.querySelector('[data-admin-open-sql]')?.addEventListener('click', openAdminSqlDialog);
+
+        // Eventos: abrir orden desde alertas
+        dash.querySelectorAll('[data-admin-open-order]').forEach(row => {
+          row.addEventListener('click', () => {
+            const id = row.dataset.adminOpenOrder;
+            if (!state.orders.some(o => o.id === id)) return;
+            state.activeOrderId = id;
+            state.activeTab = 'quote';
+            closeAdminPanel();
+            renderAll();
+          });
+        });
+
+        if (!noChartLib) renderAdminCharts(d);
+      }
+
+      function destroyAdminCharts() {
+        Object.values(admin.charts).forEach(c => { try { c.destroy(); } catch (_) {} });
+        admin.charts = {};
+      }
+
+      function renderAdminCharts(d) {
+        destroyAdminCharts();
+        const C = window.Chart;
+        C.defaults.font.family = "'Inter', system-ui, sans-serif";
+        C.defaults.font.size = 11;
+        C.defaults.color = VIZ.ink2;
+
+        const tooltip = {
+          backgroundColor: '#ffffff',
+          titleColor: VIZ.ink,
+          bodyColor: VIZ.ink,
+          borderColor: 'rgba(11,11,11,0.12)',
+          borderWidth: 1,
+          padding: 10,
+          boxPadding: 4,
+          usePointStyle: true,
+          titleFont: { weight: '700' }
+        };
+        const moneyAxis = {
+          grid: { color: VIZ.grid, drawTicks: false },
+          border: { display: false },
+          ticks: { padding: 6, callback: v => fmtCompactCOP(v) }
+        };
+        const catAxis = { grid: { display: false }, border: { color: VIZ.axis }, ticks: { padding: 4 } };
+        const legend = { position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, boxHeight: 10, padding: 14, color: VIZ.ink2 } };
+        const barStyle = { borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', borderWidth: 0 };
+
+        const mk = (id, cfg) => {
+          const el = document.getElementById(id);
+          if (el) admin.charts[id] = new C(el, cfg);
+        };
+
+        // 1. Evolución mensual (un solo eje en COP)
+        mk('adminChartMonthly', {
+          data: {
+            labels: d.monthly.map(m => m.label),
+            datasets: [
+              { type: 'bar', label: 'Ingresos netos', data: d.monthly.map(m => m.revenue), backgroundColor: VIZ.s1, ...barStyle, maxBarThickness: 26, order: 2 },
+              { type: 'bar', label: 'Costos totales', data: d.monthly.map(m => m.totalCost), backgroundColor: VIZ.s2, ...barStyle, maxBarThickness: 26, order: 2 },
+              { type: 'line', label: 'Utilidad operativa', data: d.monthly.map(m => m.operating), borderColor: VIZ.s3, backgroundColor: VIZ.s3, borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBorderColor: '#fff', pointBorderWidth: 2, tension: 0.25, order: 1 }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { ...legend, labels: { ...legend.labels, sort: (a, b) => a.datasetIndex - b.datasetIndex } },
+              tooltip: { ...tooltip, itemSort: (a, b) => a.datasetIndex - b.datasetIndex, callbacks: {
+                label: ctx => ` ${ctx.dataset.label}: ${formatCOP(ctx.parsed.y)}`,
+                footer: items => `Órdenes: ${d.monthly[items[0].dataIndex].count}`
+              } }
+            },
+            scales: { x: { ...catAxis, grid: { display: false } }, y: { ...moneyAxis } }
+          }
+        });
+
+        // 2. Composición costos fijos (barra horizontal, una serie)
+        if (d.fixedMonthly > 0) {
+          const items = FIXED_COST_ITEMS.map(it => ({ label: it.label, value: d.costs[it.key] || 0 })).sort((a, b) => b.value - a.value);
+          mk('adminChartFixed', {
+            type: 'bar',
+            data: { labels: items.map(i => i.label), datasets: [{ label: 'Costo mensual', data: items.map(i => i.value), backgroundColor: VIZ.s1, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: 'left', maxBarThickness: 18 }] },
+            options: {
+              indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: { ...tooltip, callbacks: { label: ctx => ` ${formatCOP(ctx.parsed.x)} · ${fmtPct((ctx.parsed.x / d.fixedMonthly) * 100, 0)} del total` } }
+              },
+              scales: { x: { ...moneyAxis }, y: { grid: { display: false }, border: { color: VIZ.axis }, ticks: { color: VIZ.ink } } }
+            }
+          });
+        }
+
+        // 3. Mezcla de ingresos (dona, 2 categorías)
+        if (d.sum.netRevenue > 0) {
+          mk('adminChartMix', {
+            type: 'doughnut',
+            data: {
+              labels: ['Mano de obra', 'Repuestos'],
+              datasets: [{ data: [d.sum.netLabor, d.sum.netParts], backgroundColor: [VIZ.s1, VIZ.s2], borderColor: '#ffffff', borderWidth: 2, hoverOffset: 4 }]
+            },
+            options: {
+              responsive: true, maintainAspectRatio: false, cutout: '62%',
+              plugins: {
+                legend: { position: 'bottom', labels: { ...legend.labels, generateLabels: (chart) => {
+                  const ds = chart.data.datasets[0];
+                  const total = ds.data.reduce((a, b) => a + b, 0) || 1;
+                  return chart.data.labels.map((l, i) => ({ text: `${l} · ${fmtPct((ds.data[i] / total) * 100, 0)}`, fillStyle: ds.backgroundColor[i], strokeStyle: ds.backgroundColor[i], pointStyle: 'rectRounded', index: i, fontColor: VIZ.ink2 }));
+                } } },
+                tooltip: { ...tooltip, callbacks: { label: ctx => ` ${ctx.label}: ${formatCOP(ctx.parsed)}` } }
+              }
+            }
+          });
+        }
+
+        // 4. Valor por estado
+        mk('adminChartStatus', {
+          type: 'bar',
+          data: { labels: d.byStatus.map(r => r.status), datasets: [{ label: 'Valor sin IVA', data: d.byStatus.map(r => r.value), backgroundColor: VIZ.s1, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: 'left', maxBarThickness: 16 }] },
+          options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { ...tooltip, callbacks: { label: ctx => ` ${formatCOP(ctx.parsed.x)} · ${d.byStatus[ctx.dataIndex].count} orden(es)` } }
+            },
+            scales: { x: { ...moneyAxis }, y: { grid: { display: false }, border: { color: VIZ.axis }, ticks: { color: VIZ.ink } } }
+          }
+        });
+
+        // 5. Ventas por quién atendió
+        if (d.technicians.length) {
+          mk('adminChartTech', {
+            type: 'bar',
+            data: { labels: d.technicians.map(t => t.name), datasets: [{ label: 'Ventas netas', data: d.technicians.map(t => t.labor), backgroundColor: VIZ.s1, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: 'left', maxBarThickness: 18 }] },
+            options: {
+              indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: { ...tooltip, callbacks: { label: ctx => {
+                  const t = d.technicians[ctx.dataIndex];
+                  return [` ${formatCOP(t.labor)}`, ` ${t.orders} orden(es) · ticket ${formatCOP(t.labor / t.orders)}`];
+                } } }
+              },
+              scales: { x: { ...moneyAxis }, y: { grid: { display: false }, border: { color: VIZ.axis }, ticks: { color: VIZ.ink } } }
+            }
+          });
+        }
+
+        // 6. Compras por estado (inventario)
+        mk('adminChartReq', {
+          type: 'bar',
+          data: { labels: d.reqByStatus.map(r => r.status), datasets: [{ label: 'Valor', data: d.reqByStatus.map(r => r.value), backgroundColor: VIZ.s1, ...barStyle, maxBarThickness: 34 }] },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { ...tooltip, callbacks: { label: ctx => ` ${formatCOP(ctx.parsed.y)} · ${d.reqByStatus[ctx.dataIndex].items} ítem(s)` } }
+            },
+            scales: { x: { ...catAxis }, y: { ...moneyAxis } }
+          }
+        });
+      }
+
+      function initAdminPanel() {
+        document.getElementById('btnOpenAdminPanel')?.addEventListener('click', openAdminPanel);
+        document.getElementById('btnAdminClose')?.addEventListener('click', closeAdminPanel);
+        document.getElementById('btnAdminLock')?.addEventListener('click', () => {
+          lockAdminPanel(true);
+          showToast('Panel administrativo bloqueado.', 'info');
+        });
+        document.getElementById('adminLockForm')?.addEventListener('submit', handleAdminLockSubmit);
+        document.getElementById('btnAdminChangePwd')?.addEventListener('click', () => toggleAdminPwdDialog(true));
+        document.getElementById('btnAdminPwdCancel')?.addEventListener('click', () => toggleAdminPwdDialog(false));
+        document.getElementById('adminPwdDialogForm')?.addEventListener('submit', handleAdminChangePwd);
+        document.getElementById('btnAdminSqlClose')?.addEventListener('click', closeAdminSqlDialog);
+        document.getElementById('btnAdminSqlCopy')?.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(document.getElementById('adminSqlCode')?.textContent || '');
+            showToast('SQL copiado. Pégalo en el SQL Editor de Supabase y pulsa Run.', 'success');
+          } catch (_) {
+            showToast('Selecciona el recuadro de SQL y cópialo manualmente.', 'warning');
+          }
+        });
+        document.getElementById('adminPeriodSelect')?.addEventListener('change', (e) => { admin.period = e.target.value; renderAdminDashboard(); });
+        document.addEventListener('keydown', (e) => {
+          if (e.key !== 'Escape') return;
+          const panel = document.getElementById('adminPanel');
+          if (!panel || panel.classList.contains('hidden')) return;
+          const dlg = document.getElementById('adminPwdDialog');
+          const sqlDlg = document.getElementById('adminSqlDialog');
+          if (sqlDlg && !sqlDlg.classList.contains('hidden')) closeAdminSqlDialog();
+          else if (dlg && !dlg.classList.contains('hidden')) toggleAdminPwdDialog(false);
+          else closeAdminPanel();
         });
       }
 
