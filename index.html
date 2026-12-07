@@ -637,6 +637,15 @@ notify pgrst, 'reload schema';</pre>
     </form>
   </div>
 
+  <!-- Botón flotante: volver al Panel Administrativo mientras la sesión sigue abierta -->
+  <div class="fixed bottom-4 right-4 z-[44] flex items-center gap-2">
+    <button id="btnAdminReturn" type="button" title="Volver al Panel Administrativo (sesión abierta)"
+      class="hidden items-center gap-2 pl-3 pr-4 py-2.5 rounded-full bg-[#13294B] hover:bg-[#1E3A68] text-white text-xs font-display font-bold shadow-lg ring-2 ring-[#EB3C7D]/60 transition">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19V9m6 10V5m6 14v-7m4 7H3"/></svg>
+      Volver al Panel
+    </button>
+  </div>
+
   <!-- ==================== PANEL ADMINISTRATIVO (PROTEGIDO CON CONTRASEÑA) ==================== -->
   <div id="adminPanel" class="fixed inset-0 z-[45] hidden flex-col bg-[#F4F6F9] overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="adminPanelTitle">
     <!-- Barra superior del panel -->
@@ -710,7 +719,7 @@ notify pgrst, 'reload schema';</pre>
           <button id="adminLockSubmit" type="submit" class="w-full py-3 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-sm shadow-md transition disabled:opacity-50">
             Entrar al panel
           </button>
-          <p class="text-[11px] leading-snug text-slate-400 text-center">El panel se bloquea automáticamente al salir de él.</p>
+          <p class="text-[11px] leading-snug text-slate-400 text-center">Tras entrar, puedes salir y volver sin contraseña. Se bloquea solo tras 30 minutos sin uso, al recargar la página o al pulsar «Bloquear».</p>
         </form>
       </div>
 
@@ -6422,6 +6431,9 @@ notify pgrst, 'reload schema';</pre>
         charts: {},
         failedAttempts: 0,
         lockedUntil: 0,
+        lastActivity: 0,     // última interacción mientras el panel está desbloqueado
+        idleTimer: null,
+        scrollTop: 0,        // posición del panel para volver al mismo punto
         costsSaveTimer: null,
         costsPushTimer: null,
         // status: off (sin nube) | offline (nube configurada sin sesión) | checking | ok | not-installed | not-admin | error
@@ -6672,14 +6684,54 @@ notify pgrst, 'reload schema';`;
       }
 
       // ---------- Apertura / bloqueo ----------
+      // Sesión del panel: tras desbloquear se puede salir y volver sin contraseña;
+      // se bloquea tras ADMIN_SESSION_MINUTES sin uso, al recargar o con «Bloquear».
+      const ADMIN_SESSION_MINUTES = 30;
+
+      function adminSessionExpired() {
+        return admin.unlocked && Date.now() - admin.lastActivity > ADMIN_SESSION_MINUTES * 60000;
+      }
+
+      function touchAdminSession() {
+        if (admin.unlocked) admin.lastActivity = Date.now();
+      }
+
+      function startAdminSession() {
+        admin.unlocked = true;
+        admin.lastActivity = Date.now();
+        clearInterval(admin.idleTimer);
+        admin.idleTimer = setInterval(() => {
+          if (!adminSessionExpired()) return;
+          const panelOpen = !document.getElementById('adminPanel')?.classList.contains('hidden');
+          lockAdminPanel(panelOpen);
+          showToast('El panel administrativo se bloqueó por inactividad.', 'info');
+        }, 30000);
+        updateAdminReturnButton();
+      }
+
+      // Botón flotante para regresar al panel mientras la sesión sigue abierta
+      function updateAdminReturnButton() {
+        const btn = document.getElementById('btnAdminReturn');
+        if (!btn) return;
+        const panelHidden = document.getElementById('adminPanel')?.classList.contains('hidden');
+        const show = admin.unlocked && panelHidden;
+        btn.classList.toggle('hidden', !show);
+        btn.classList.toggle('inline-flex', show);
+      }
+
       function openAdminPanel() {
         const panel = document.getElementById('adminPanel');
         if (!panel) return;
         panel.classList.remove('hidden');
         panel.classList.add('flex');
         document.body.style.overflow = 'hidden';
+        updateAdminReturnButton();
+        if (admin.unlocked && adminSessionExpired()) lockAdminPanel(false);
         if (admin.unlocked) {
+          touchAdminSession();
           showAdminDashboard();
+          const scroller = document.getElementById('adminDashboard')?.parentElement;
+          if (scroller) requestAnimationFrame(() => { scroller.scrollTop = admin.scrollTop || 0; });
           return;
         }
         admin.cloud = { status: state.cloud.connected ? 'checking' : (state.cloud.configured ? 'offline' : 'off'), message: '' };
@@ -6692,15 +6744,23 @@ notify pgrst, 'reload schema';`;
       }
 
       function closeAdminPanel() {
-        lockAdminPanel(false);
+        // No se bloquea al salir: la sesión sigue abierta hasta que expire o se pulse «Bloquear»
+        const scroller = document.getElementById('adminDashboard')?.parentElement;
+        if (scroller && admin.unlocked) admin.scrollTop = scroller.scrollTop;
+        destroyAdminCharts();
         const panel = document.getElementById('adminPanel');
         panel?.classList.add('hidden');
         panel?.classList.remove('flex');
         document.body.style.overflow = '';
+        updateAdminReturnButton();
       }
 
       function lockAdminPanel(showLock = true) {
         admin.unlocked = false;
+        admin.scrollTop = 0;
+        clearInterval(admin.idleTimer);
+        admin.idleTimer = null;
+        updateAdminReturnButton();
         destroyAdminCharts();
         const dash = document.getElementById('adminDashboard');
         if (dash) { dash.innerHTML = ''; dash.classList.add('hidden'); }
@@ -6821,7 +6881,7 @@ notify pgrst, 'reload schema';`;
             }
           }
           admin.failedAttempts = 0;
-          admin.unlocked = true;
+          startAdminSession();
           showAdminDashboard();
         } catch (err) {
           console.error('Error en acceso al panel:', err);
@@ -7893,6 +7953,11 @@ notify pgrst, 'reload schema';`;
 
       function initAdminPanel() {
         document.getElementById('btnOpenAdminPanel')?.addEventListener('click', openAdminPanel);
+        document.getElementById('btnAdminReturn')?.addEventListener('click', openAdminPanel);
+        // Solo el uso del propio panel mantiene viva la sesión
+        ['pointerdown', 'keydown', 'wheel'].forEach(ev => {
+          document.getElementById('adminPanel')?.addEventListener(ev, touchAdminSession, { passive: true });
+        });
         document.getElementById('btnAdminClose')?.addEventListener('click', closeAdminPanel);
         document.getElementById('btnAdminLock')?.addEventListener('click', () => {
           lockAdminPanel(true);
