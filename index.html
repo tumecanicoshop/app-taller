@@ -655,12 +655,21 @@ notify pgrst, 'reload schema';</pre>
           <div id="adminFilters" class="hidden flex-wrap items-center gap-2">
             <label class="sr-only" for="adminPeriodSelect">Período</label>
             <select id="adminPeriodSelect" class="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-[#EB3C7D]">
+              <option class="text-[#13294B]" value="today">Hoy</option>
+              <option class="text-[#13294B]" value="week">Esta semana</option>
               <option class="text-[#13294B]" value="month">Este mes</option>
               <option class="text-[#13294B]" value="prev">Mes anterior</option>
               <option class="text-[#13294B]" value="3m">Últimos 3 meses</option>
               <option class="text-[#13294B]" value="ytd">Año en curso</option>
               <option class="text-[#13294B]" value="all">Todo el historial</option>
+              <option class="text-[#13294B]" value="custom">Rango personalizado</option>
             </select>
+            <div class="flex items-center gap-1.5 rounded-xl bg-white/10 border border-white/20 px-2 py-1" style="color-scheme: dark;">
+              <label for="adminFrom" class="text-[11px] text-white/70 font-semibold">Desde</label>
+              <input id="adminFrom" type="date" class="bg-transparent text-xs font-semibold text-white focus:outline-none" />
+              <label for="adminTo" class="text-[11px] text-white/70 font-semibold">Hasta</label>
+              <input id="adminTo" type="date" class="bg-transparent text-xs font-semibold text-white focus:outline-none" />
+            </div>
             <button id="btnAdminChangePwd" type="button" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition">Cambiar contraseña</button>
             <button id="btnAdminLock" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
@@ -6399,9 +6408,16 @@ notify pgrst, 'reload schema';</pre>
 
       const ADMIN_TABLE = 'configuracion_admin';
 
+      // Fecha desde la que se analiza el negocio: lo anterior no entra en indicadores, gráficos ni informes
+      const ADMIN_ANALYSIS_START = '2026-12-01';
+
       const admin = {
         unlocked: false,
         period: 'month',
+        customFrom: '',
+        customTo: '',
+        reportRef: '',
+        reportFormat: 'pdf',
         base: 'billed',
         charts: {},
         failedAttempts: 0,
@@ -6865,29 +6881,96 @@ notify pgrst, 'reload schema';`;
         return state.orders.filter(o => !o._isSample);
       }
 
+      // ---------- Rangos de fechas (ISO yyyy-mm-dd, hora local) ----------
+      function isoFromDate(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function dateFromISO(iso) {
+        const [y, m, d] = String(iso).split('-').map(Number);
+        return new Date(y, (m || 1) - 1, d || 1);
+      }
+      function isValidISO(iso) {
+        return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) && !Number.isNaN(dateFromISO(iso).getTime());
+      }
+      function dayRange(refISO) {
+        return { from: refISO, to: refISO };
+      }
+      function weekRange(refISO) {
+        const d = dateFromISO(refISO);
+        const offset = (d.getDay() + 6) % 7; // lunes = 0
+        const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - offset);
+        const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+        return { from: isoFromDate(mon), to: isoFromDate(sun) };
+      }
+      function monthRange(refISO) {
+        const d = dateFromISO(refISO);
+        return {
+          from: isoFromDate(new Date(d.getFullYear(), d.getMonth(), 1)),
+          to: isoFromDate(new Date(d.getFullYear(), d.getMonth() + 1, 0))
+        };
+      }
+      function rangeLabel(from, to) {
+        return from === to ? formatDateES(from) : `${formatDateES(from)} – ${formatDateES(to)}`;
+      }
+      // Meses equivalentes de un rango (para prorratear costos fijos día a día)
+      function monthsInRange(from, to) {
+        let total = 0;
+        const end = dateFromISO(to);
+        for (let d = dateFromISO(from); d <= end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+          total += 1 / new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        }
+        return total;
+      }
+      function earliestBusinessDate() {
+        const dates = getBusinessOrders().flatMap(o => [o.dateIn, o.closedAt]).filter(isValidISO).sort();
+        const first = dates[0] || todayISO();
+        return first < ADMIN_ANALYSIS_START ? ADMIN_ANALYSIS_START : first;
+      }
+
       function getPeriodInfo(period) {
         const now = new Date();
-        const curKey = monthKeyFromDate(now);
-        if (period === 'prev') {
-          const k = monthKeyFromDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-          return { keys: [k], label: monthLabel(k), months: 1 };
+        const today = todayISO();
+        let from, to, label;
+        if (period === 'today') {
+          ({ from, to } = dayRange(today)); label = `Hoy · ${formatDateES(today)}`;
+        } else if (period === 'week') {
+          ({ from, to } = weekRange(today)); label = `Esta semana · ${rangeLabel(from, to)}`;
+        } else if (period === 'prev') {
+          ({ from, to } = monthRange(isoFromDate(new Date(now.getFullYear(), now.getMonth() - 1, 1))));
+          label = monthLabel(monthKeyOf(from));
+        } else if (period === '3m') {
+          from = isoFromDate(new Date(now.getFullYear(), now.getMonth() - 2, 1)); to = today; label = 'Últimos 3 meses';
+        } else if (period === 'ytd') {
+          from = `${now.getFullYear()}-01-01`; to = today; label = `Año ${now.getFullYear()}`;
+        } else if (period === 'all') {
+          from = earliestBusinessDate(); to = today; label = `Todo (desde ${formatDateES(ADMIN_ANALYSIS_START)})`;
+        } else if (period === 'custom' && isValidISO(admin.customFrom) && isValidISO(admin.customTo)) {
+          from = admin.customFrom <= admin.customTo ? admin.customFrom : admin.customTo;
+          to = admin.customFrom <= admin.customTo ? admin.customTo : admin.customFrom;
+          label = rangeLabel(from, to);
+        } else {
+          ({ from } = monthRange(today)); to = today;
+          label = `${monthLabel(monthKeyOf(today))} (mes en curso)`;
         }
-        if (period === '3m') {
-          const keys = lastNMonthKeys(3, now);
-          return { keys, label: 'Últimos 3 meses', months: 3 };
+        // El análisis empieza en ADMIN_ANALYSIS_START: se recorta cualquier rango anterior
+        if (to < ADMIN_ANALYSIS_START) to = ADMIN_ANALYSIS_START;
+        if (from < ADMIN_ANALYSIS_START) {
+          from = ADMIN_ANALYSIS_START;
+          if (period !== 'all') label += ` (desde ${formatDateES(ADMIN_ANALYSIS_START)})`;
         }
-        if (period === 'ytd') {
-          const keys = lastNMonthKeys(now.getMonth() + 1, now);
-          return { keys, label: `Año ${now.getFullYear()}`, months: keys.length };
-        }
-        if (period === 'all') {
-          const allKeys = getBusinessOrders().map(o => monthKeyOf(o.dateIn)).filter(Boolean).sort();
-          const first = allKeys[0] || curKey;
-          const [fy, fm] = first.split('-').map(Number);
-          const span = Math.max(1, (now.getFullYear() - fy) * 12 + (now.getMonth() + 1 - fm) + 1);
-          return { keys: null, label: 'Todo el historial', months: span };
-        }
-        return { keys: [curKey], label: `${monthLabel(curKey)} (mes en curso)`, months: 1 };
+        if (from > to) from = to;
+        const months = monthsInRange(from, to);
+        const days = Math.round((dateFromISO(to) - dateFromISO(from)) / 86400000) + 1;
+        return { from, to, label, months, days };
+      }
+
+      // Órdenes cerradas (entregadas) cuya fecha de cierre cae en el rango
+      function closedOrdersInRange(from, to) {
+        return getBusinessOrders()
+          .filter(o => o.status === 'Entregada')
+          .filter(o => { const d = revenueDateOf(o); return d && d >= ADMIN_ANALYSIS_START && d >= from && d <= to; })
+          .sort((a, b) => String(revenueDateOf(a)).localeCompare(String(revenueDateOf(b))) ||
+            String(a.orderNumber || '').localeCompare(String(b.orderNumber || ''), 'es', { numeric: true }));
       }
 
       function orderMetrics(o) {
@@ -6931,12 +7014,12 @@ notify pgrst, 'reload schema';`;
         const fixedMonthly = totalFixedMonthly(costs);
         const period = getPeriodInfo(admin.period);
         const all = getBusinessOrders();
-        const inKeys = (k) => (period.keys ? period.keys.includes(k) : true);
-        const inPeriod = all.filter(o => inKeys(monthKeyOf(o.dateIn)));
+        const inRange = (iso) => Boolean(iso) && iso >= ADMIN_ANALYSIS_START && iso >= period.from && iso <= period.to;
+        const inPeriod = all.filter(o => inRange(o.dateIn));
 
         // El ingreso se reconoce cuando la orden se cierra y se entrega (fecha de cierre)
-        const delivered = all.filter(o => o.status === 'Entregada');
-        const revenueOrders = delivered.filter(o => inKeys(monthKeyOf(revenueDateOf(o))));
+        const delivered = all.filter(o => o.status === 'Entregada' && String(revenueDateOf(o) || '') >= ADMIN_ANALYSIS_START);
+        const revenueOrders = closedOrdersInRange(period.from, period.to);
         const deliveredWithoutClose = revenueOrders.filter(o => !o.closedAt).length;
 
         // Trabajo en curso (aprobado, aún sin entregar) y cotizaciones pendientes: foto actual
@@ -6962,9 +7045,11 @@ notify pgrst, 'reload schema';`;
         const breakevenOrders = breakevenRevenue !== null && avgTicket ? Math.ceil(breakevenRevenue / avgTicket) : null;
 
         // Serie mensual
-        const nMonths = (admin.period === 'ytd' || admin.period === 'all') ? 12 : 6;
-        const endDate = admin.period === 'prev' ? new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1) : new Date();
-        const monthKeys = lastNMonthKeys(nMonths, endDate);
+        const fromD = dateFromISO(period.from), toD = dateFromISO(period.to);
+        const spanMonths = (toD.getFullYear() - fromD.getFullYear()) * 12 + (toD.getMonth() - fromD.getMonth()) + 1;
+        const nMonths = Math.min(12, Math.max(6, spanMonths));
+        const startKey = monthKeyOf(ADMIN_ANALYSIS_START);
+        const monthKeys = lastNMonthKeys(nMonths, toD).filter(k => k >= startKey);
         const monthly = monthKeys.map(k => {
           const s = summarizeOrders(delivered.filter(o => monthKeyOf(revenueDateOf(o)) === k));
           return {
@@ -7043,7 +7128,7 @@ notify pgrst, 'reload schema';`;
           costs, fixedMonthly, fixedPeriod, period, sum, operatingProfit, operatingMarginPct,
           breakevenRevenue, breakevenOrders, marginSource, avgTicket, monthly, byStatus,
           technicians, reqByStatus, inShopValue, toBuyValue, suppliers, topParts, lowMargin,
-          inProgress, pendingQ, deliveredWithoutClose,
+          inProgress, pendingQ, deliveredWithoutClose, revenueOrders,
           openOrdersCount: openOrders.length
         };
       }
@@ -7070,8 +7155,352 @@ notify pgrst, 'reload schema';`;
         const filters = document.getElementById('adminFilters');
         filters?.classList.remove('hidden');
         filters?.classList.add('flex');
-        document.getElementById('adminPeriodSelect').value = admin.period;
         renderAdminDashboard();
+      }
+
+      // Refleja el período activo en el selector y en los campos Desde / Hasta
+      function syncAdminRangeInputs() {
+        const sel = document.getElementById('adminPeriodSelect');
+        // "Mes anterior" no aplica mientras ese mes sea anterior al inicio del análisis
+        const now = new Date();
+        const prevEnd = isoFromDate(new Date(now.getFullYear(), now.getMonth(), 0));
+        const prevOpt = sel?.querySelector('option[value="prev"]');
+        if (prevOpt) prevOpt.disabled = prevEnd < ADMIN_ANALYSIS_START;
+        if (admin.period === 'prev' && prevEnd < ADMIN_ANALYSIS_START) admin.period = 'month';
+        const p = getPeriodInfo(admin.period);
+        const fromEl = document.getElementById('adminFrom');
+        const toEl = document.getElementById('adminTo');
+        if (sel) sel.value = admin.period;
+        if (fromEl) { fromEl.value = p.from; fromEl.min = ADMIN_ANALYSIS_START; fromEl.max = todayISO(); }
+        if (toEl) { toEl.value = p.to; toEl.min = ADMIN_ANALYSIS_START; toEl.max = todayISO(); }
+      }
+
+      function handleAdminRangeInput() {
+        const fromEl = document.getElementById('adminFrom');
+        const toEl = document.getElementById('adminTo');
+        if (!isValidISO(fromEl?.value) || !isValidISO(toEl?.value)) return;
+        let from = fromEl.value, to = toEl.value;
+        if (from > to) { [from, to] = [to, from]; }
+        if (from < ADMIN_ANALYSIS_START) from = ADMIN_ANALYSIS_START;
+        if (to < ADMIN_ANALYSIS_START) to = ADMIN_ANALYSIS_START;
+        admin.customFrom = from;
+        admin.customTo = to;
+        admin.period = 'custom';
+        renderAdminDashboard();
+      }
+
+      // ---------- Informes de órdenes cerradas (diario / semanal / mensual / personalizado) ----------
+      const CLOSED_REPORT_TYPES = {
+        day: { label: 'Diario', file: 'Diario' },
+        week: { label: 'Semanal', file: 'Semanal' },
+        month: { label: 'Mensual', file: 'Mensual' },
+        custom: { label: 'Personalizado', file: 'Personalizado' }
+      };
+
+      function getClosedReportRange(type) {
+        const ref = isValidISO(admin.reportRef) ? admin.reportRef : todayISO();
+        let r;
+        if (type === 'day') r = dayRange(ref);
+        else if (type === 'week') r = weekRange(ref);
+        else if (type === 'month') r = monthRange(ref);
+        else { const p = getPeriodInfo(admin.period); r = { from: p.from, to: p.to }; }
+        // Los informes no incluyen días anteriores al inicio del análisis
+        if (r.from < ADMIN_ANALYSIS_START) r.from = ADMIN_ANALYSIS_START;
+        if (r.to < r.from) r.to = r.from;
+        return r;
+      }
+
+      function buildClosedOrdersReportData(from, to) {
+        const div = 1 + IVA_RATE;
+        const rows = closedOrdersInRange(from, to).map(o => {
+          const m = orderMetrics(o);
+          const total = m.f.grandTotalSale;
+          const einv = getEInvoiceChecklist(o);
+          return {
+            o,
+            closeDate: revenueDateOf(o),
+            noCloseDate: !o.closedAt,
+            netLabor: m.netLabor,
+            netParts: m.netParts,
+            netBase: m.netRevenue,
+            iva: total - total / div,
+            total,
+            partsCost: m.netPartsCost,
+            grossProfit: m.grossProfit,
+            einv
+          };
+        });
+        const t = rows.reduce((acc, r) => {
+          acc.netLabor += r.netLabor; acc.netParts += r.netParts; acc.netBase += r.netBase;
+          acc.iva += r.iva; acc.total += r.total; acc.partsCost += r.partsCost; acc.grossProfit += r.grossProfit;
+          return acc;
+        }, { netLabor: 0, netParts: 0, netBase: 0, iva: 0, total: 0, partsCost: 0, grossProfit: 0 });
+        const fixedMonthly = totalFixedMonthly(getFixedCosts());
+        const fixedPeriod = fixedMonthly * monthsInRange(from, to);
+        const byPerson = [...ATTENDED_BY_OPTIONS, 'Sin registrar'].map(name => {
+          const list = rows.filter(r => (ATTENDED_BY_OPTIONS.includes(r.o.attendedBy) ? r.o.attendedBy : 'Sin registrar') === name);
+          return { name, count: list.length, netBase: list.reduce((s, r) => s + r.netBase, 0) };
+        }).filter(p => p.count > 0);
+        return {
+          from, to, rows, totals: t,
+          grossMarginPct: t.netBase > 0 ? (t.grossProfit / t.netBase) * 100 : null,
+          avgTicket: rows.length ? t.netBase / rows.length : null,
+          fixedPeriod,
+          operatingProfit: t.grossProfit - fixedPeriod,
+          byPerson,
+          missingBilling: rows.filter(r => !r.einv.complete).length,
+          missingClose: rows.filter(r => r.noCloseDate).length
+        };
+      }
+
+      function buildClosedOrdersReportHTML(type, data) {
+        const typeLabel = CLOSED_REPORT_TYPES[type]?.label || 'Personalizado';
+        const t = data.totals;
+        const nowStr = `${formatDateES(todayISO())} ${nowTimeHHMM()}`;
+        const th = 'padding:6px 5px; font-size:8.5px; text-transform:uppercase; letter-spacing:0.03em; text-align:left; font-weight:800;';
+        const td = 'padding:5px; font-size:9.5px; border-bottom:1px solid #E9ECEF; vertical-align:top;';
+        const num = 'text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;';
+        const tile = (label, value, sub = '', color = '#13294B') => `
+          <div style="background:#F4F6F9; border:1px solid #E2E8F0; border-radius:10px; padding:9px 11px;">
+            <div style="font-size:8.5px; color:#64748B; font-weight:800; text-transform:uppercase; letter-spacing:0.03em;">${label}</div>
+            <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:14px; color:${color}; margin-top:2px;">${value}</div>
+            ${sub ? `<div style="font-size:9px; color:#64748B; margin-top:1px;">${sub}</div>` : ''}
+          </div>`;
+
+        const detailRows = data.rows.map((r, i) => `
+          <tr style="background:${i % 2 ? '#FAFBFC' : '#FFFFFF'};">
+            <td style="${td} font-weight:700; color:#13294B; white-space:nowrap;">${escapeHTML(r.o.orderNumber)}</td>
+            <td style="${td} white-space:nowrap;">${formatDateES(r.closeDate)}${r.noCloseDate ? '*' : ''}</td>
+            <td style="${td}">${escapeHTML(r.o.client?.name || '—')}<div style="color:#64748B; font-size:8.5px;">${escapeHTML(r.o.client?.docId || 'Sin CC/NIT')}</div></td>
+            <td style="${td} white-space:nowrap;">${escapeHTML((r.o.vehicle?.plate || 'SIN PLACA').toUpperCase())}</td>
+            <td style="${td}">${escapeHTML(r.o.attendedBy || '—')}</td>
+            <td style="${td} ${num}">${formatCOP(r.netBase)}</td>
+            <td style="${td} ${num}">${formatCOP(r.iva)}</td>
+            <td style="${td} ${num} font-weight:700; color:#13294B;">${formatCOP(r.total)}</td>
+            <td style="${td} ${num} color:${r.grossProfit >= 0 ? '#047857' : '#B91C1C'};">${formatCOP(r.grossProfit)}</td>
+          </tr>`).join('');
+
+        const billingRows = data.rows.map((r, i) => {
+          const c = r.o.client || {};
+          const miss = (v) => v ? escapeHTML(v) : '<span style="color:#B91C1C; font-weight:700;">PENDIENTE</span>';
+          return `
+            <tr style="background:${i % 2 ? '#FAFBFC' : '#FFFFFF'};">
+              <td style="${td} font-weight:700; color:#13294B; white-space:nowrap;">${escapeHTML(r.o.orderNumber)}</td>
+              <td style="${td}">${miss(c.name)}</td>
+              <td style="${td} white-space:nowrap;">${miss(c.docId)}</td>
+              <td style="${td}">${miss(c.email)}</td>
+              <td style="${td}">${miss(c.address)}</td>
+              <td style="${td} ${num} font-weight:700; color:#13294B;">${formatCOP(r.total)}</td>
+            </tr>`;
+        }).join('');
+
+        const personRows = data.byPerson.map(p => `
+          <tr>
+            <td style="${td}">${escapeHTML(p.name)}</td>
+            <td style="${td} ${num}">${p.count}</td>
+            <td style="${td} ${num}">${formatCOP(p.netBase)}</td>
+          </tr>`).join('');
+
+        const empty = !data.rows.length;
+        const opGood = data.operatingProfit >= 0;
+
+        return `
+          <div style="width:794px; background:#FFFFFF; color:#2B2D42; font-family:'Inter',Arial,sans-serif; box-sizing:border-box;">
+            <div class="pdf-avoid-break" style="background:#13294B; border-bottom:5px solid #EB3C7D; padding:16px 26px; color:#FFFFFF; display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                ${getLogoSVG('dark', 195, 44)}
+                <div style="font-size:10px; color:#CBD5E1; margin-top:4px;">Cra 45 #75-19, Barranquilla · Control Interno Gerencial · www.tumecanico.shop</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="display:inline-block; background:#EB3C7D; color:#FFFFFF; font-family:'Montserrat',sans-serif; font-weight:800; font-size:9px; letter-spacing:0.06em; height:18px; line-height:18px; padding:0 10px; white-space:nowrap; border-radius:99px; margin-bottom:4px;"><span data-pdf-nudge="-3">INFORME ${escapeHTML(typeLabel.toUpperCase())}</span></div>
+                <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:16px; color:#FCD116; letter-spacing:0.03em;">ÓRDENES CERRADAS Y ENTREGADAS</div>
+                <div style="font-family:'Montserrat',sans-serif; font-weight:700; font-size:12.5px; color:#FFFFFF; margin-top:2px;">${rangeLabel(data.from, data.to)}</div>
+                <div style="font-size:10px; color:#CBD5E1; margin-top:2px;">Generado: ${nowStr}</div>
+              </div>
+            </div>
+
+            <div style="padding:16px 26px; display:flex; flex-direction:column; gap:12px;">
+              <div class="pdf-avoid-break" style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">
+                ${tile('Órdenes cerradas', String(data.rows.length), data.avgTicket ? `Ticket prom. ${formatCOP(data.avgTicket)}` : '')}
+                ${tile('Total facturado (IVA inc.)', formatCOP(t.total), `IVA 19%: ${formatCOP(t.iva)}`)}
+                ${tile('Ingresos netos (sin IVA)', formatCOP(t.netBase), `M.O. ${formatCOP(t.netLabor)} · Rep. ${formatCOP(t.netParts)}`)}
+                ${tile('Utilidad bruta', formatCOP(t.grossProfit), `Margen ${fmtPct(data.grossMarginPct)} · costo rep. ${formatCOP(t.partsCost)}`, t.grossProfit >= 0 ? '#047857' : '#B91C1C')}
+              </div>
+              <div class="pdf-avoid-break" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                ${tile('Costos fijos del período (prorrateados)', formatCOP(data.fixedPeriod), 'Según los costos fijos mensuales registrados en el panel')}
+                ${tile('Utilidad operativa estimada', formatCOP(data.operatingProfit), opGood ? 'Utilidad bruta − costos fijos' : 'Pérdida: los costos fijos superan la utilidad bruta', opGood ? '#047857' : '#B91C1C')}
+              </div>
+
+              ${empty ? `
+                <div class="pdf-avoid-break" style="border:1px dashed #CBD5E1; border-radius:10px; padding:22px; text-align:center; color:#64748B; font-size:12px;">
+                  No hay órdenes cerradas y entregadas entre el ${formatDateES(data.from)} y el ${formatDateES(data.to)}.
+                </div>` : `
+                <div>
+                  <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:11px; color:#13294B; margin-bottom:5px; text-transform:uppercase;">Detalle de órdenes cerradas</div>
+                  <table style="width:100%; border-collapse:collapse;">
+                    <thead><tr style="background:#13294B; color:#FFFFFF;">
+                      <th style="${th}">OT</th><th style="${th}">Cierre</th><th style="${th}">Cliente / CC-NIT</th><th style="${th}">Placa</th><th style="${th}">Atendió</th>
+                      <th style="${th} text-align:right;">Base sin IVA</th><th style="${th} text-align:right;">IVA</th><th style="${th} text-align:right;">Total</th><th style="${th} text-align:right;">Utilidad</th>
+                    </tr></thead>
+                    <tbody>${detailRows}</tbody>
+                    <tfoot><tr style="background:#F4F6F9; font-weight:800; color:#13294B;">
+                      <td style="${td}" colspan="5">TOTAL (${data.rows.length} orden${data.rows.length === 1 ? '' : 'es'})</td>
+                      <td style="${td} ${num}">${formatCOP(t.netBase)}</td>
+                      <td style="${td} ${num}">${formatCOP(t.iva)}</td>
+                      <td style="${td} ${num}">${formatCOP(t.total)}</td>
+                      <td style="${td} ${num}">${formatCOP(t.grossProfit)}</td>
+                    </tr></tfoot>
+                  </table>
+                  ${data.missingClose ? `<div style="font-size:8.5px; color:#92400E; margin-top:4px;">* Orden entregada sin fecha de cierre registrada: se usa su fecha de ingreso.</div>` : ''}
+                </div>
+
+                ${data.byPerson.length ? `
+                <div class="pdf-avoid-break" style="max-width:360px;">
+                  <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:11px; color:#13294B; margin-bottom:5px; text-transform:uppercase;">Ventas por quién atendió</div>
+                  <table style="width:100%; border-collapse:collapse;">
+                    <thead><tr style="background:#F4F6F9; color:#13294B;"><th style="${th}">Atendió</th><th style="${th} text-align:right;">Órdenes</th><th style="${th} text-align:right;">Ingreso neto</th></tr></thead>
+                    <tbody>${personRows}</tbody>
+                  </table>
+                </div>` : ''}
+
+                <div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+                    <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:11px; color:#13294B; text-transform:uppercase;">Datos para facturación electrónica</div>
+                    ${data.missingBilling
+                      ? `<span style="background:#FEF2F2; color:#B91C1C; border:1px solid #FECACA; border-radius:99px; padding:2px 9px; font-size:9px; font-weight:800;"><span data-pdf-nudge="-3">⚠ ${data.missingBilling} ORDEN(ES) CON DATOS PENDIENTES</span></span>`
+                      : `<span style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; border-radius:99px; padding:2px 9px; font-size:9px; font-weight:800;"><span data-pdf-nudge="-3">✓ DATOS COMPLETOS</span></span>`}
+                  </div>
+                  <table style="width:100%; border-collapse:collapse;">
+                    <thead><tr style="background:#13294B; color:#FFFFFF;">
+                      <th style="${th}">OT</th><th style="${th}">Nombre completo</th><th style="${th}">Cédula / NIT</th><th style="${th}">Correo</th><th style="${th}">Dirección</th><th style="${th} text-align:right;">Total</th>
+                    </tr></thead>
+                    <tbody>${billingRows}</tbody>
+                  </table>
+                </div>`}
+
+              <div style="font-size:8.5px; color:#94A3B8; line-height:1.5; border-top:1px solid #E9ECEF; padding-top:8px;">
+                Se incluyen las órdenes en estado "Entregada" cuya fecha de cierre y entrega está dentro del período. Valores en pesos colombianos;
+                los precios de la app incluyen IVA 19%, que se descuenta para calcular la base, el costo de repuestos y la utilidad.
+                Los costos fijos se prorratean por día según los valores mensuales registrados en el Panel Administrativo.
+              </div>
+            </div>
+          </div>`;
+      }
+
+      function csvCell(v) {
+        const s = String(v ?? '');
+        return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      }
+
+      function buildClosedOrdersCSV(data) {
+        const r0 = (n) => Math.round(Number(n) || 0);
+        const header = ['OT', 'Cotización', 'Fecha cierre', 'Fecha ingreso', 'Nombre completo', 'Cédula/NIT', 'Correo', 'Dirección', 'Teléfono',
+          'Placa', 'Vehículo', 'Atendió', 'Mano de obra sin IVA', 'Repuestos sin IVA', 'Base sin IVA', 'IVA', 'Total con IVA',
+          'Costo repuestos sin IVA', 'Utilidad bruta', 'Datos facturación'];
+        const lines = [header.map(csvCell).join(';')];
+        data.rows.forEach(r => {
+          const c = r.o.client || {}, v = r.o.vehicle || {};
+          lines.push([
+            r.o.orderNumber, r.o.quoteNumber || '', formatDateES(r.closeDate) + (r.noCloseDate ? ' (sin fecha de cierre)' : ''), formatDateES(r.o.dateIn),
+            c.name || '', c.docId || '', c.email || '', c.address || '', c.phone || '',
+            (v.plate || '').toUpperCase(), [v.brandLine, v.year].filter(Boolean).join(' '), r.o.attendedBy || '',
+            r0(r.netLabor), r0(r.netParts), r0(r.netBase), r0(r.iva), r0(r.total), r0(r.partsCost), r0(r.grossProfit),
+            r.einv.complete ? 'Completos' : 'Falta: ' + r.einv.missing.join(', ')
+          ].map(csvCell).join(';'));
+        });
+        const t = data.totals;
+        lines.push(['TOTAL', '', '', '', `${data.rows.length} órdenes`, '', '', '', '', '', '', '',
+          r0(t.netLabor), r0(t.netParts), r0(t.netBase), r0(t.iva), r0(t.total), r0(t.partsCost), r0(t.grossProfit), ''].map(csvCell).join(';'));
+        return '﻿' + lines.join('\r\n');
+      }
+
+      async function downloadClosedOrdersReport(type, btn) {
+        const { from, to } = getClosedReportRange(type);
+        const data = buildClosedOrdersReportData(from, to);
+        const tag = CLOSED_REPORT_TYPES[type]?.file || 'Personalizado';
+        const base = `Informe_Cerradas_${tag}_${from}${from === to ? '' : '_a_' + to}`;
+        if (admin.reportFormat === 'csv') {
+          const blob = new Blob([buildClosedOrdersCSV(data)], { type: 'text/csv;charset=utf-8' });
+          triggerBlobDownload(blob, `${base}.csv`);
+          showToast(`Informe ${tag.toLowerCase()} descargado en Excel (CSV): ${data.rows.length} orden(es).`, 'success');
+          return;
+        }
+        const original = btn ? btn.innerHTML : '';
+        try {
+          if (btn) { btn.disabled = true; btn.innerHTML = 'Generando…'; }
+          const blob = await generatePDFBlobFromHTML(buildClosedOrdersReportHTML(type, data));
+          triggerBlobDownload(blob, `${base}.pdf`);
+          showToast(`Informe ${tag.toLowerCase()} descargado: ${data.rows.length} orden(es) cerrada(s).`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(`No se pudo generar el PDF: ${err.message || err}`, 'danger');
+        } finally {
+          if (btn) { btn.disabled = false; btn.innerHTML = original; }
+        }
+      }
+
+      function buildClosedReportsCardHTML(d) {
+        const ref = isValidISO(admin.reportRef) ? admin.reportRef : todayISO();
+        const btn = (type, icon, title) => {
+          const { from, to } = getClosedReportRange(type);
+          const n = closedOrdersInRange(from, to).length;
+          return `
+            <button type="button" data-closed-report="${type}"
+              class="text-left rounded-xl border border-[#E9ECEF] bg-[#F4F6F9] hover:bg-white hover:border-[#EB3C7D] hover:shadow-sm p-3 transition disabled:opacity-60">
+              <span class="flex items-center justify-between gap-2">
+                <span class="font-display font-bold text-sm text-[#13294B]">${icon} ${title}</span>
+                <svg class="w-4 h-4 text-[#EB3C7D] shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+              </span>
+              <span class="block text-[11px] text-slate-500 mt-1">${rangeLabel(from, to)}</span>
+              <span class="block text-[11px] font-semibold ${n ? 'text-[#006c10]' : 'text-slate-400'} mt-0.5">${n} orden(es) cerrada(s)</span>
+            </button>`;
+        };
+        return card('Informes de órdenes cerradas', 'Descarga el informe para el contador: total facturado, IVA, utilidad y datos de facturación de cada orden entregada', `
+          <div class="flex flex-wrap items-end gap-3 mb-3">
+            <label class="text-xs font-semibold text-[#13294B]">
+              Fecha de referencia (día, semana y mes)
+              <input id="adminReportRef" type="date" value="${ref}" min="${ADMIN_ANALYSIS_START}" max="${todayISO()}"
+                class="block mt-1 px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+            </label>
+            <label class="text-xs font-semibold text-[#13294B]">
+              Formato
+              <select id="adminReportFormat" class="block mt-1 px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none">
+                <option value="pdf" ${admin.reportFormat === 'pdf' ? 'selected' : ''}>PDF</option>
+                <option value="csv" ${admin.reportFormat === 'csv' ? 'selected' : ''}>Excel (CSV)</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            ${btn('day', '📅', 'Diario')}
+            ${btn('week', '🗓️', 'Semanal')}
+            ${btn('month', '📆', 'Mensual')}
+            ${btn('custom', '🎯', 'Rango del panel')}
+          </div>
+          <p class="mt-2 text-[11px] text-slate-400">"Rango del panel" usa las fechas Desde / Hasta elegidas arriba (${escapeHTML(d.period.label)}).</p>`);
+      }
+
+      function buildClosedOrdersListCardHTML(d) {
+        const rows = d.revenueOrders;
+        const body = rows.length ? `
+          <div class="overflow-x-auto max-h-80 overflow-y-auto">
+            <table class="w-full text-sm">
+              <thead class="sticky top-0 bg-white"><tr class="text-[11px] uppercase text-slate-500">
+                <th class="text-left pb-1">OT</th><th class="text-left pb-1">Cierre</th><th class="text-left pb-1">Cliente</th><th class="text-left pb-1">Placa</th><th class="text-left pb-1">Atendió</th><th class="text-right pb-1">Total (IVA inc.)</th>
+              </tr></thead>
+              <tbody>${rows.slice().reverse().map(o => `
+                <tr class="border-t border-[#E9ECEF] hover:bg-[#F4F6F9] cursor-pointer" data-admin-open-order="${escapeHTML(o.id)}">
+                  <td class="py-2 pr-2 font-semibold text-[#13294B] whitespace-nowrap">${escapeHTML(o.orderNumber)}</td>
+                  <td class="py-2 pr-2 whitespace-nowrap">${formatDateES(revenueDateOf(o))}${o.closedAt ? '' : ' *'}</td>
+                  <td class="py-2 pr-2 max-w-[200px] truncate">${escapeHTML(o.client?.name || '—')}</td>
+                  <td class="py-2 pr-2 whitespace-nowrap">${escapeHTML((o.vehicle?.plate || 'SIN PLACA').toUpperCase())}</td>
+                  <td class="py-2 pr-2">${escapeHTML(o.attendedBy || '—')}</td>
+                  <td class="py-2 text-right tabular-nums font-semibold text-[#13294B]">${formatCOP(computeOrderFinancials(o).grandTotalSale)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`
+          : '<p class="text-sm text-slate-400 py-6 text-center">No hay órdenes cerradas en el período seleccionado.</p>';
+        return card(`Órdenes cerradas en el período (${rows.length})`, `${escapeHTML(d.period.label)} · haz clic en una orden para abrirla`, body);
       }
 
       function kpiTile({ label, value, sub = '', tone = '', icon = '' }) {
@@ -7098,6 +7527,7 @@ notify pgrst, 'reload schema';`;
       function renderAdminDashboard() {
         const dash = document.getElementById('adminDashboard');
         if (!dash || !admin.unlocked) return;
+        syncAdminRangeInputs();
         const d = computeAdminData();
         const s = d.sum;
         const opGood = d.operatingProfit >= 0;
@@ -7109,7 +7539,7 @@ notify pgrst, 'reload schema';`;
         const kpis = [
           kpiTile({ label: 'Ingresos netos (sin IVA)', value: formatCOP(s.netRevenue), sub: `${s.count} orden(es) entregada(s) · ${escapeHTML(d.period.label)}` }),
           kpiTile({ label: 'Utilidad bruta', value: formatCOP(s.grossProfit), sub: `Margen bruto ${fmtPct(s.grossMarginPct)} · repuestos ${fmtPct(s.partsMarginPct)}` }),
-          kpiTile({ label: 'Costos fijos del período', value: formatCOP(d.fixedPeriod), sub: `${formatCOP(d.fixedMonthly)}/mes × ${d.period.months} mes(es)` }),
+          kpiTile({ label: 'Costos fijos del período', value: formatCOP(d.fixedPeriod), sub: `${formatCOP(d.fixedMonthly)}/mes prorrateado a ${d.period.days} día(s)` }),
           kpiTile({
             label: 'Utilidad operativa',
             value: formatCOP(d.operatingProfit),
@@ -7213,6 +7643,8 @@ notify pgrst, 'reload schema';`;
 
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${kpis}</div>
 
+          ${buildClosedReportsCardHTML(d)}
+
           <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
             ${card('Evolución mensual', `Ingresos netos por mes de entrega, costos totales (repuestos + fijos) y utilidad operativa · últimos ${d.monthly.length} meses`, chartBox('adminChartMonthly', 'h-72', 'Gráfico de evolución mensual'), 'xl:col-span-2')}
             ${card('Punto de equilibrio', escapeHTML(d.period.label), beBody)}
@@ -7245,10 +7677,13 @@ notify pgrst, 'reload schema';`;
             ${card('Principales proveedores', 'Compras (comprado/recibido) en el período', `<ul class="space-y-2">${supplierRows}</ul>`)}
           </div>
 
+          ${buildClosedOrdersListCardHTML(d)}
+
           ${card(`Alertas: margen de repuestos menor al ${MIN_PARTS_MARGIN}%`, 'Haz clic en una orden para abrirla', `
             <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-[11px] uppercase text-slate-500"><th class="text-left pb-1">OT</th><th class="text-left pb-1">Placa</th><th class="text-left pb-1">Cliente</th><th class="text-left pb-1">Estado</th><th class="text-right pb-1">Margen</th></tr></thead><tbody>${alertRows}</tbody></table></div>`)}
 
           <p class="text-[11px] text-slate-400 leading-relaxed pb-4">
+            <b>El análisis del negocio empieza el ${formatDateES(ADMIN_ANALYSIS_START)}</b>: las órdenes cerradas o ingresadas antes de esa fecha no se cuentan en los indicadores, gráficos ni informes.
             Cifras sin IVA (los precios de la app incluyen IVA 19%; se descuenta tanto en ventas como en costo de repuestos).
             Los ingresos, la utilidad, los repuestos vendidos y las ventas por persona se reconocen en la <b>fecha de cierre y entrega</b> de cada orden (estado "Entregada").
             Las secciones "Órdenes por estado", "Alertas" y "Proveedores" usan la fecha de ingreso de la orden. Los costos fijos usan los valores mensuales actuales para todos los meses.
@@ -7281,13 +7716,25 @@ notify pgrst, 'reload schema';`;
 
         dash.querySelector('[data-admin-open-sql]')?.addEventListener('click', openAdminSqlDialog);
 
+        // Eventos: informes de órdenes cerradas
+        dash.querySelector('#adminReportRef')?.addEventListener('change', (e) => {
+          if (!isValidISO(e.target.value)) return;
+          admin.reportRef = e.target.value;
+          renderAdminDashboard();
+        });
+        dash.querySelector('#adminReportFormat')?.addEventListener('change', (e) => { admin.reportFormat = e.target.value; });
+        dash.querySelectorAll('[data-closed-report]').forEach(b => {
+          b.addEventListener('click', () => downloadClosedOrdersReport(b.dataset.closedReport, b));
+        });
+
         // Eventos: abrir orden desde alertas
         dash.querySelectorAll('[data-admin-open-order]').forEach(row => {
           row.addEventListener('click', () => {
             const id = row.dataset.adminOpenOrder;
-            if (!state.orders.some(o => o.id === id)) return;
+            const target = state.orders.find(o => o.id === id);
+            if (!target) return;
             state.activeOrderId = id;
-            state.activeTab = 'quote';
+            state.activeTab = isQuoteApproved(target) ? 'os' : 'quote';
             closeAdminPanel();
             renderAll();
           });
@@ -7464,7 +7911,16 @@ notify pgrst, 'reload schema';`;
             showToast('Selecciona el recuadro de SQL y cópialo manualmente.', 'warning');
           }
         });
-        document.getElementById('adminPeriodSelect')?.addEventListener('change', (e) => { admin.period = e.target.value; renderAdminDashboard(); });
+        document.getElementById('adminPeriodSelect')?.addEventListener('change', (e) => {
+          if (e.target.value === 'custom' && !admin.customFrom) {
+            const p = getPeriodInfo(admin.period);
+            admin.customFrom = p.from; admin.customTo = p.to;
+          }
+          admin.period = e.target.value;
+          renderAdminDashboard();
+        });
+        document.getElementById('adminFrom')?.addEventListener('change', handleAdminRangeInput);
+        document.getElementById('adminTo')?.addEventListener('change', handleAdminRangeInput);
         document.addEventListener('keydown', (e) => {
           if (e.key !== 'Escape') return;
           const panel = document.getElementById('adminPanel');
