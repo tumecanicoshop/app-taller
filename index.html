@@ -7164,6 +7164,41 @@ notify pgrst, 'reload schema';`;
           marginSource = 'histórico';
         }
         const breakevenRevenue = marginRatio ? fixedPeriod / marginRatio : null;
+
+        // Acumulado del mes (mes de la fecha final del período) frente a metas y equilibrio del mes completo
+        const monthAcc = (() => {
+          const end = period.to;
+          const mr = monthRange(end);
+          const mFrom = mr.from < ADMIN_ANALYSIS_START ? ADMIN_ANALYSIS_START : mr.from;
+          const mSum = summarizeOrders(closedOrdersInRange(mFrom, end));
+          const fullMonths = monthsInRange(mFrom, mr.to);
+          const fixedFull = fixedMonthly * fullMonths;
+          const goals = getGoals();
+          const beFull = marginRatio ? fixedFull / marginRatio : null;
+          // Serie diaria acumulada (ventas netas) y meta acumulada lineal
+          const daysInMonth = dateFromISO(mr.to).getDate();
+          const goalFull = (goals.parts + goals.labor) * fullMonths;
+          const closedMonth = closedOrdersInRange(mFrom, end).map(o => ({ d: revenueDateOf(o), v: orderMetrics(o).netRevenue }));
+          const daily = [];
+          let run = 0;
+          for (let day = dateFromISO(mFrom); day <= dateFromISO(mr.to); day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
+            const iso = isoFromDate(day);
+            const elapsed = monthsInRange(mFrom, iso) / (fullMonths || 1);
+            run += closedMonth.filter(x => x.d === iso).reduce((s, x) => s + x.v, 0);
+            daily.push({ iso, label: String(day.getDate()), actual: iso <= end ? run : null, goal: goalFull > 0 ? goalFull * elapsed : null });
+          }
+          return {
+            from: mFrom, to: end, monthEnd: mr.to, label: monthLabel(monthKeyOf(end)),
+            complete: end >= mr.to,
+            sum: mSum, fixedFull, beFull, goals, goalFull, daily, daysInMonth,
+            goalItems: GOAL_ITEMS.map(g => {
+              if (g.unit === 'pct') return { key: g.key, actual: mSum.grossMarginPct, target: goals.margin, pct: goals.margin > 0 && mSum.grossMarginPct !== null ? (mSum.grossMarginPct / goals.margin) * 100 : null };
+              const actual = g.key === 'parts' ? mSum.netParts : mSum.netLabor;
+              const target = (goals[g.key] || 0) * fullMonths;
+              return { key: g.key, actual, target, pct: target > 0 ? (actual / target) * 100 : null };
+            })
+          };
+        })();
         const avgTicket = sum.count > 0 ? sum.netRevenue / sum.count : null;
         const breakevenOrders = breakevenRevenue !== null && avgTicket ? Math.ceil(breakevenRevenue / avgTicket) : null;
 
@@ -7253,6 +7288,7 @@ notify pgrst, 'reload schema';`;
           technicians, reqByStatus, inShopValue, toBuyValue, suppliers, topParts, lowMargin,
           inProgress, pendingQ, deliveredWithoutClose, revenueOrders,
           goalProgress: computeGoalProgress(sum, period.months),
+          monthAcc,
           openOrdersCount: openOrders.length
         };
       }
@@ -7833,7 +7869,25 @@ notify pgrst, 'reload schema';`;
 
       function buildGoalsCardBodyHTML(d) {
         const gp = d.goalProgress;
+        const ma = d.monthAcc;
         const rows = gp.items.map(it => {
+          const acc = ma.goalItems.find(x => x.key === it.key);
+          const accW = acc && acc.pct !== null ? Math.min(100, Math.max(0, acc.pct)) : 0;
+          const accHTML = `
+              <div class="mt-2 pt-2 border-t border-dashed border-[#E9ECEF]">
+                <div class="flex items-baseline justify-between gap-2 text-[11px]">
+                  <span class="font-semibold text-slate-600">Acumulado ${escapeHTML(ma.label)}</span>
+                  <span class="text-slate-500">${acc && acc.pct !== null ? `<b class="text-[#13294B]">${fmtPct(acc.pct, 0)}</b>` + (it.unit === 'pct' ? ' de la meta' : ' de la meta mensual') : 'Sin meta'}</span>
+                </div>
+                <div class="mt-1 flex items-baseline justify-between gap-2 text-xs">
+                  <span class="text-slate-500">Lleva: <b class="text-[#13294B]">${acc ? fmtGoalValue(it, acc.actual) : '—'}</b></span>
+                  <span class="text-slate-500">${it.unit === 'pct' ? 'Meta' : 'Meta del mes'}: <b class="text-[#13294B]">${acc && acc.target > 0 ? fmtGoalValue(it, acc.target) : '—'}</b></span>
+                </div>
+                <div class="mt-1 h-2 rounded-full bg-[#E9ECEF] overflow-hidden" role="progressbar" aria-label="Acumulado del mes: ${it.label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(accW)}">
+                  <div class="h-full rounded-full" style="width:${accW}%; background:${VIZ.s1};"></div>
+                </div>
+                ${it.unit !== 'pct' && acc && acc.target > 0 ? `<p class="mt-1 text-[11px] text-slate-500">${acc.actual >= acc.target ? '✓ Meta del mes alcanzada' : `Faltan ${formatCOP(acc.target - acc.actual)} para la meta del mes`}</p>` : ''}
+              </div>`;
           const st = it.status;
           const width = it.pct === null ? 0 : Math.min(100, Math.max(0, it.pct));
           const gap = it.unit === 'pct'
@@ -7859,7 +7913,8 @@ notify pgrst, 'reload schema';`;
               <div class="mt-1.5 h-2.5 rounded-full bg-[#E9ECEF] overflow-hidden" role="progressbar" aria-label="${it.label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(width)}">
                 <div class="h-full rounded-full" style="width:${width}%; background:${st.color};"></div>
               </div>
-              <p class="mt-1 text-[11px] text-slate-500">${gapText}</p>
+              <p class="mt-1 text-[11px] text-slate-500">Ritmo del período: ${gapText.charAt(0).toLowerCase() + gapText.slice(1)}</p>
+              ${accHTML}
               <label class="mt-2 flex items-center justify-between gap-2">
                 <span class="text-[11px] font-semibold text-slate-600">${it.unit === 'pct' ? 'Meta de margen' : 'Meta mensual'}</span>
                 <span class="relative w-36 shrink-0">
@@ -7874,7 +7929,7 @@ notify pgrst, 'reload schema';`;
         return `
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">${rows}</div>
           <p class="mt-2 text-[11px] text-slate-400">${gp.hasAny
-            ? 'Las metas de venta son mensuales y se ajustan a los días del período elegido. El margen se compara directamente. Se guardan solas y se sincronizan con Supabase.'
+            ? `Arriba: ritmo del período (metas mensuales ajustadas a los días elegidos). Abajo, en azul: lo acumulado en ${escapeHTML(ma.label)} frente a la meta del mes completo. El margen se compara directamente. Se guardan solas y se sincronizan con Supabase.`
             : 'Escribe tus metas mensuales de venta (sin IVA) y el margen bruto que esperas lograr; el avance se calcula solo.'}</p>`;
       }
 
@@ -7930,6 +7985,21 @@ notify pgrst, 'reload schema';`;
                   <p class="font-display font-bold text-[#13294B]">${formatCOP(s.netRevenue)}</p>
                 </div>
               </div>
+              ${d.monthAcc.beFull ? (() => {
+                const ma = d.monthAcc;
+                const pctM = (ma.sum.netRevenue / ma.beFull) * 100;
+                return `
+              <div class="rounded-xl border border-dashed border-[#CBD5E1] p-2.5">
+                <div class="flex items-baseline justify-between gap-2 text-[11px]">
+                  <span class="font-semibold text-slate-600">Acumulado ${escapeHTML(ma.label)} vs. equilibrio del mes</span>
+                  <b class="text-[#13294B]">${fmtPct(pctM, 0)}</b>
+                </div>
+                <div class="mt-1 h-2 rounded-full bg-[#E9ECEF] overflow-hidden" role="progressbar" aria-label="Acumulado del mes frente al equilibrio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, pctM))}">
+                  <div class="h-full rounded-full" style="width:${Math.min(100, pctM)}%; background:${pctM >= 100 ? VIZ.good : VIZ.s1};"></div>
+                </div>
+                <p class="mt-1 text-[11px] text-slate-500">Lleva ${formatCOP(ma.sum.netRevenue)} de ${formatCOP(ma.beFull)} ${pctM >= 100 ? '· ✓ mes cubierto' : `· faltan ${formatCOP(ma.beFull - ma.sum.netRevenue)}`}</p>
+              </div>`;
+              })() : ''}
               <ul class="text-xs text-slate-600 space-y-1.5">
                 ${beGap > 0
                   ? `<li>⚠️ Faltan <b>${formatCOP(beGap)}</b> en ventas${ordersMissing ? ` (≈ <b>${ordersMissing}</b> órdenes más al ticket promedio)` : ''}.</li>`
@@ -8010,6 +8080,8 @@ notify pgrst, 'reload schema';`;
             ${card('Objetivos del período', `Metas mensuales prorrateadas a ${d.period.days} día(s) · ${escapeHTML(d.period.label)}`, goalsBody, 'xl:col-span-2')}
             ${card('Punto de equilibrio', escapeHTML(d.period.label), beBody)}
           </div>
+
+          ${card(`Ventas acumuladas · ${escapeHTML(d.monthAcc.label)}`, `Ventas netas acumuladas día a día (fecha de cierre) frente a la meta de ventas del mes y al punto de equilibrio del mes · al ${formatDateES(d.monthAcc.to)}`, chartBox('adminChartCumulative', 'h-72', 'Gráfico de ventas acumuladas del mes'))}
 
           <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
             ${card('Evolución mensual', `Ingresos netos por mes de entrega, costos totales (repuestos + fijos) y utilidad operativa · últimos ${d.monthly.length} meses`, chartBox('adminChartMonthly', 'h-72', 'Gráfico de evolución mensual'), 'xl:col-span-2')}
@@ -8213,6 +8285,32 @@ notify pgrst, 'reload schema';`;
                 legend: { display: false },
                 tooltip: { ...tooltip, callbacks: { label: ctx => ` ${ctx.label}: ${formatCOP(ctx.parsed)}` } }
               }
+            }
+          });
+        }
+
+        // 1c. Ventas acumuladas del mes vs. meta y punto de equilibrio (un solo eje en COP)
+        {
+          const ma = d.monthAcc;
+          const ds = [
+            { label: 'Real acumulado', data: ma.daily.map(x => x.actual), borderColor: VIZ.s1, backgroundColor: VIZ.s1, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, tension: 0.15, spanGaps: false, order: 1 }
+          ];
+          if (ma.goalFull > 0) ds.push({ label: 'Meta de ventas acumulada', data: ma.daily.map(x => x.goal), borderColor: VIZ.s2, backgroundColor: VIZ.s2, borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 4, order: 2 });
+          if (ma.beFull) ds.push({ label: 'Punto de equilibrio del mes', data: ma.daily.map(() => ma.beFull), borderColor: VIZ.ink2, backgroundColor: VIZ.ink2, borderWidth: 1.5, borderDash: [2, 3], pointRadius: 0, pointHoverRadius: 0, order: 3 });
+          mk('adminChartCumulative', {
+            type: 'line',
+            data: { labels: ma.daily.map(x => x.label), datasets: ds },
+            options: {
+              responsive: true, maintainAspectRatio: false,
+              interaction: { mode: 'index', intersect: false },
+              plugins: {
+                legend: { ...legend, labels: { ...legend.labels, pointStyle: 'line' } },
+                tooltip: { ...tooltip, filter: item => item.parsed.y !== null, callbacks: {
+                  title: items => formatDateES(ma.daily[items[0].dataIndex].iso),
+                  label: ctx => ctx.parsed.y === null ? null : ` ${ctx.dataset.label}: ${formatCOP(ctx.parsed.y)}`}
+                }
+              },
+              scales: { x: { ...catAxis, ticks: { ...catAxis.ticks, autoSkip: true, maxTicksLimit: 16 } }, y: { ...moneyAxis, beginAtZero: true } }
             }
           });
         }
