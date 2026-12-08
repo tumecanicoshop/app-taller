@@ -6383,6 +6383,7 @@ notify pgrst, 'reload schema';</pre>
          ========================================================================= */
       const ADMIN_AUTH_KEY = 'tumecanico_admin_auth_v1';
       const ADMIN_COSTS_KEY = 'tumecanico_admin_fixed_costs_v1';
+      const ADMIN_GOALS_KEY = 'tumecanico_admin_goals_v1';
       const ADMIN_PBKDF2_ITERATIONS = 210000;
       const MONTH_NAMES_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
@@ -6436,6 +6437,8 @@ notify pgrst, 'reload schema';</pre>
         scrollTop: 0,        // posición del panel para volver al mismo punto
         costsSaveTimer: null,
         costsPushTimer: null,
+        goalsSaveTimer: null,
+        goalsPushTimer: null,
         // status: off (sin nube) | offline (nube configurada sin sesión) | checking | ok | not-installed | not-admin | error
         cloud: { status: 'off', message: '' }
       };
@@ -6454,7 +6457,7 @@ create table if not exists public.administradores_panel (
 -- Para autorizar a otra persona, repite esta línea con su correo de inicio de sesión:
 insert into public.administradores_panel (email) values (lower('${email}')) on conflict do nothing;
 
--- 2) Configuración del panel (contraseña cifrada y costos fijos)
+-- 2) Configuración del panel (contraseña cifrada, costos fijos y objetivos de venta)
 create table if not exists public.configuracion_admin (
   clave text primary key,
   data jsonb not null default '{}'::jsonb,
@@ -6586,6 +6589,14 @@ notify pgrst, 'reload schema';`;
           } else if (localCosts?.updatedAt) {
             await pushAdminRow('costos', localCosts);
           }
+
+          const cloudGoals = rows.find(r => r.clave === 'objetivos')?.data;
+          const localGoals = readAdminLocalJSON(ADMIN_GOALS_KEY);
+          if (cloudGoals && (!localGoals?.updatedAt || !newer(localGoals, cloudGoals))) {
+            localStorage.setItem(ADMIN_GOALS_KEY, JSON.stringify(cloudGoals));
+          } else if (localGoals?.updatedAt) {
+            await pushAdminRow('objetivos', localGoals);
+          }
         } catch (err) {
           console.error('Supabase (panel admin):', err);
           admin.cloud = { status: 'error', message: err?.message || 'Sin respuesta de la nube' };
@@ -6596,11 +6607,11 @@ notify pgrst, 'reload schema';`;
         const st = admin.cloud.status;
         if (st === 'ok') {
           return `<div class="flex flex-wrap items-center gap-2 text-xs text-[#006c10] bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5">
-            <span class="font-bold">✓</span><span>Contraseña y costos fijos sincronizados con Supabase · ${escapeHTML(state.cloud.user?.email || '')}</span></div>`;
+            <span class="font-bold">✓</span><span>Contraseña, costos fijos y objetivos sincronizados con Supabase · ${escapeHTML(state.cloud.user?.email || '')}</span></div>`;
         }
         if (st === 'not-installed') {
           return `<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5">
-            <span>⚠️ El panel aún no está activado en Supabase: la contraseña y los costos fijos solo están guardados en este equipo.</span>
+            <span>⚠️ El panel aún no está activado en Supabase: la contraseña, los costos fijos y los objetivos solo están guardados en este equipo.</span>
             <button type="button" data-admin-open-sql class="px-3 py-1.5 rounded-lg bg-[#13294B] hover:bg-[#1E3A68] text-white font-bold">Activar en Supabase</button></div>`;
         }
         if (st === 'error') {
@@ -6681,6 +6692,58 @@ notify pgrst, 'reload schema';`;
       }
       function totalFixedMonthly(costs) {
         return FIXED_COST_ITEMS.reduce((s, it) => s + (costs[it.key] || 0), 0);
+      }
+
+      // ---------- Objetivos de venta y margen (mensuales; se prorratean al período) ----------
+      const GOAL_ITEMS = [
+        { key: 'parts', label: 'Ventas de repuestos', unit: 'cop', hint: 'Venta neta mensual (sin IVA)' },
+        { key: 'labor', label: 'Ventas de mano de obra', unit: 'cop', hint: 'Venta neta mensual (sin IVA)' },
+        { key: 'margin', label: 'Margen bruto', unit: 'pct', hint: '% de utilidad bruta sobre ventas netas' }
+      ];
+      function getGoals() {
+        const base = { parts: 0, labor: 0, margin: 0 };
+        const saved = readAdminLocalJSON(ADMIN_GOALS_KEY) || {};
+        GOAL_ITEMS.forEach(g => { base[g.key] = Math.max(0, parseNum(saved[g.key])); });
+        base.margin = Math.min(100, base.margin);
+        return base;
+      }
+      function saveGoals(goals) {
+        const payload = { ...goals, updatedAt: new Date().toISOString() };
+        try { localStorage.setItem(ADMIN_GOALS_KEY, JSON.stringify(payload)); } catch (_) {}
+        if (admin.cloud.status === 'ok') {
+          clearTimeout(admin.goalsPushTimer);
+          admin.goalsPushTimer = setTimeout(async () => {
+            const ok = await pushAdminRow('objetivos', readAdminLocalJSON(ADMIN_GOALS_KEY) || payload);
+            if (!ok) showToast('Objetivos guardados en este equipo, pero no se pudieron subir a Supabase.', 'warning');
+          }, 1200);
+        }
+      }
+
+      // Estado de cumplimiento: siempre con ícono + texto (no solo color)
+      function goalStatus(pct) {
+        if (pct === null) return { tone: 'none', color: '#94A3B8', text: 'Sin objetivo', icon: '—' };
+        if (pct >= 100) return { tone: 'good', color: VIZ.good, text: 'Cumplido', icon: '✓' };
+        if (pct >= 80) return { tone: 'warn', color: VIZ.warning, text: 'Cerca', icon: '▲' };
+        return { tone: 'bad', color: VIZ.critical, text: 'Por debajo', icon: '▼' };
+      }
+
+      // Avance frente a objetivos para un rango (objetivos mensuales prorrateados por día)
+      function computeGoalProgress(sum, months) {
+        const goals = getGoals();
+        const items = GOAL_ITEMS.map(g => {
+          if (g.unit === 'pct') {
+            const actual = sum.grossMarginPct;
+            const target = goals.margin || 0;
+            const pct = target > 0 && actual !== null ? (actual / target) * 100 : (target > 0 ? 0 : null);
+            return { ...g, actual, target, monthly: target, pct, status: goalStatus(pct) };
+          }
+          const actual = g.key === 'parts' ? sum.netParts : sum.netLabor;
+          const monthly = goals[g.key] || 0;
+          const target = monthly * months;
+          const pct = target > 0 ? (actual / target) * 100 : null;
+          return { ...g, actual, target, monthly, pct, status: goalStatus(pct) };
+        });
+        return { goals, items, hasAny: items.some(i => i.target > 0) };
       }
 
       // ---------- Apertura / bloqueo ----------
@@ -7189,6 +7252,7 @@ notify pgrst, 'reload schema';`;
           breakevenRevenue, breakevenOrders, marginSource, avgTicket, monthly, byStatus,
           technicians, reqByStatus, inShopValue, toBuyValue, suppliers, topParts, lowMargin,
           inProgress, pendingQ, deliveredWithoutClose, revenueOrders,
+          goalProgress: computeGoalProgress(sum, period.months),
           openOrdersCount: openOrders.length
         };
       }
@@ -7301,16 +7365,205 @@ notify pgrst, 'reload schema';`;
           const list = rows.filter(r => (ATTENDED_BY_OPTIONS.includes(r.o.attendedBy) ? r.o.attendedBy : 'Sin registrar') === name);
           return { name, count: list.length, netBase: list.reduce((s, r) => s + r.netBase, 0) };
         }).filter(p => p.count > 0);
+        const grossMarginPct = t.netBase > 0 ? (t.grossProfit / t.netBase) * 100 : null;
+        const months = monthsInRange(from, to);
+
+        // Punto de equilibrio del rango (margen del rango; si no hay, el histórico desde el inicio del análisis)
+        let marginRatio = grossMarginPct !== null && grossMarginPct > 0 ? grossMarginPct / 100 : null;
+        if (!marginRatio) {
+          const hist = summarizeOrders(closedOrdersInRange(ADMIN_ANALYSIS_START, todayISO()));
+          marginRatio = hist.grossMarginPct !== null && hist.grossMarginPct > 0 ? hist.grossMarginPct / 100 : null;
+        }
+        const breakevenRevenue = fixedPeriod > 0 && marginRatio ? fixedPeriod / marginRatio : null;
+
+        // Serie de ventas netas: por día (hasta 62 días) o por mes
+        const nDays = Math.round((dateFromISO(to) - dateFromISO(from)) / 86400000) + 1;
+        let series = [];
+        if (nDays <= 62) {
+          for (let d = dateFromISO(from); d <= dateFromISO(to); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+            const iso = isoFromDate(d);
+            const list = rows.filter(r => r.closeDate === iso);
+            series.push({ label: String(d.getDate()), full: formatDateES(iso), value: list.reduce((s, r) => s + r.netBase, 0), count: list.length });
+          }
+        } else {
+          const keys = [];
+          for (let d = new Date(dateFromISO(from).getFullYear(), dateFromISO(from).getMonth(), 1); d <= dateFromISO(to); d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) keys.push(monthKeyFromDate(d));
+          series = keys.map(k => {
+            const list = rows.filter(r => monthKeyOf(r.closeDate) === k);
+            return { label: monthLabel(k), full: monthLabel(k), value: list.reduce((s, r) => s + r.netBase, 0), count: list.length };
+          });
+        }
+
         return {
           from, to, rows, totals: t,
-          grossMarginPct: t.netBase > 0 ? (t.grossProfit / t.netBase) * 100 : null,
+          grossMarginPct,
           avgTicket: rows.length ? t.netBase / rows.length : null,
           fixedPeriod,
           operatingProfit: t.grossProfit - fixedPeriod,
+          breakevenRevenue,
+          series, seriesByDay: nDays <= 62,
+          goalProgress: computeGoalProgress({ netParts: t.netParts, netLabor: t.netLabor, grossMarginPct }, months),
+          days: nDays,
           byPerson,
           missingBilling: rows.filter(r => !r.einv.complete).length,
           missingClose: rows.filter(r => r.noCloseDate).length
         };
+      }
+
+      // ---------- Gráficos para PDF (SVG como imagen + HTML; compatibles con html2canvas) ----------
+      function pdfDonutHTML(segments, size, thickness, centerMain, centerSub, mainColor = '#13294B') {
+        const r = (size - thickness) / 2;
+        const C = 2 * Math.PI * r;
+        const total = segments.reduce((s, x) => s + Math.max(0, x.value), 0);
+        let acc = 0;
+        const gap = segments.filter(x => x.value > 0).length > 1 ? 2 : 0;
+        const arcs = total > 0 ? segments.filter(x => x.value > 0).map(x => {
+          const len = (x.value / total) * C;
+          const dash = Math.max(0, len - gap);
+          const el = `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${x.color}" stroke-width="${thickness}"
+            stroke-dasharray="${dash} ${C - dash}" stroke-dashoffset="${-acc}" transform="rotate(-90 ${size / 2} ${size / 2})"/>`;
+          acc += len;
+          return el;
+        }).join('') : '';
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+          <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#E9ECEF" stroke-width="${thickness}"/>${arcs}</svg>`;
+        const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        return `
+          <div style="position:relative; width:${size}px; height:${size}px; margin:0 auto;">
+            <img src="${src}" width="${size}" height="${size}" style="display:block; width:${size}px; height:${size}px;" alt="" />
+            <div style="position:absolute; top:0; left:0; right:0; bottom:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
+              <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:${Math.round(size / 6.2)}px; color:${mainColor}; line-height:1.1;">${centerMain}</div>
+              ${centerSub ? `<div style="font-size:8.5px; color:#64748B; margin-top:2px; max-width:${size - thickness * 2 - 8}px;">${centerSub}</div>` : ''}
+            </div>
+          </div>`;
+      }
+
+      function pdfLegendHTML(items) {
+        return `<div style="display:flex; flex-direction:column; gap:3px; margin-top:8px;">${items.map(it => `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:9px;">
+            <span style="display:flex; align-items:center; gap:5px; color:#475569;"><span style="display:inline-block; width:8px; height:8px; border-radius:2px; background:${it.color};" data-pdf-nudge="3"></span>${it.label}</span>
+            <span style="font-weight:700; color:#13294B; white-space:nowrap;">${it.value}</span>
+          </div>`).join('')}</div>`;
+      }
+
+      function pdfPanel(title, body, extra = '') {
+        return `
+          <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:10px; padding:10px 12px; ${extra}">
+            <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:9.5px; color:#13294B; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:8px;">${title}</div>
+            ${body}
+          </div>`;
+      }
+
+      function buildReportDashboardHTML(data, opGood) {
+        const t = data.totals;
+        // 1) Punto de equilibrio
+        let beBody;
+        if (!data.breakevenRevenue) {
+          beBody = `<div style="font-size:10px; color:#64748B; padding:30px 4px; text-align:center;">${data.fixedPeriod > 0 ? 'Aún no hay ventas con margen para calcularlo.' : 'Registra los costos fijos en el panel para calcularlo.'}</div>`;
+        } else {
+          const be = data.breakevenRevenue, reached = t.netBase, over = reached >= be;
+          const pct = (reached / be) * 100;
+          beBody = pdfDonutHTML(
+            over ? [{ value: be, color: VIZ.s1 }, { value: reached - be, color: VIZ.good }] : [{ value: reached, color: VIZ.s1 }, { value: be - reached, color: '#E9ECEF' }],
+            118, 16, fmtPct(pct, 0), over ? '✓ equilibrio superado' : 'del equilibrio', over ? VIZ.goodText : '#13294B'
+          ) + pdfLegendHTML([
+            { label: 'Equilibrio (ventas netas)', value: formatCOP(be), color: '#CBD5E1' },
+            { label: 'Alcanzado', value: formatCOP(reached), color: VIZ.s1 },
+            over ? { label: 'Excedente', value: formatCOP(reached - be), color: VIZ.good } : { label: 'Falta', value: formatCOP(be - reached), color: '#E9ECEF' }
+          ]);
+        }
+
+        // 2) Mezcla de ingresos
+        const mixTotal = t.netLabor + t.netParts;
+        const mixBody = mixTotal > 0
+          ? pdfDonutHTML([{ value: t.netLabor, color: VIZ.s1 }, { value: t.netParts, color: VIZ.s2 }], 118, 16, fmtCompactCOP(mixTotal), 'ventas netas')
+            + pdfLegendHTML([
+              { label: `Mano de obra · ${fmtPct((t.netLabor / mixTotal) * 100, 0)}`, value: formatCOP(t.netLabor), color: VIZ.s1 },
+              { label: `Repuestos · ${fmtPct((t.netParts / mixTotal) * 100, 0)}`, value: formatCOP(t.netParts), color: VIZ.s2 }
+            ])
+          : '<div style="font-size:10px; color:#64748B; padding:30px 4px; text-align:center;">Sin ventas en el período.</div>';
+
+        // 3) Resultado
+        const resRow = (label, value, color = '#13294B', bold = false) => `
+          <div style="display:flex; justify-content:space-between; gap:6px; padding:5px 0; border-bottom:1px solid #F1F5F9; font-size:10px;">
+            <span style="color:#475569;">${label}</span><span style="font-weight:${bold ? 800 : 700}; color:${color}; white-space:nowrap;">${value}</span>
+          </div>`;
+        const resultBody = `
+          ${resRow('Ingresos netos', formatCOP(t.netBase))}
+          ${resRow('− Costo de repuestos', formatCOP(t.partsCost))}
+          ${resRow('= Utilidad bruta', formatCOP(t.grossProfit), t.grossProfit >= 0 ? VIZ.goodText : '#B91C1C', true)}
+          ${resRow('− Costos fijos (prorrateados)', formatCOP(data.fixedPeriod))}
+          <div style="margin-top:8px; border-radius:8px; padding:8px 10px; background:${opGood ? '#ECFDF5' : '#FEF2F2'}; border:1px solid ${opGood ? '#A7F3D0' : '#FECACA'};">
+            <div style="font-size:8.5px; font-weight:800; text-transform:uppercase; color:${opGood ? VIZ.goodText : '#B91C1C'};">${opGood ? '▲ Utilidad operativa' : '▼ Pérdida operativa'}</div>
+            <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:15px; color:${opGood ? VIZ.goodText : '#B91C1C'};">${formatCOP(data.operatingProfit)}</div>
+            <div style="font-size:8.5px; color:#64748B;">${data.days} día(s) · ${data.rows.length} orden(es)</div>
+          </div>`;
+
+        // 4) Objetivos
+        const gp = data.goalProgress;
+        const goalCells = gp.items.map(it => {
+          const st = it.status;
+          const width = it.pct === null ? 0 : Math.min(100, Math.max(0, it.pct));
+          const txtColor = st.tone === 'good' ? VIZ.goodText : st.tone === 'warn' ? '#92400E' : st.tone === 'bad' ? '#B91C1C' : '#64748B';
+          return `
+            <div style="border:1px solid #E2E8F0; border-radius:8px; padding:8px 10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+                <span style="font-size:9.5px; font-weight:800; color:#13294B;">${it.label}</span>
+                <span style="font-size:8.5px; font-weight:800; color:${txtColor}; border:1px solid ${st.color}; border-radius:99px; padding:1px 7px; white-space:nowrap;"><span data-pdf-nudge="-3">${st.icon} ${st.text}${it.pct !== null ? ' · ' + fmtPct(it.pct, 0) : ''}</span></span>
+              </div>
+              <div style="display:flex; justify-content:space-between; font-size:9px; color:#64748B; margin-top:5px;">
+                <span>Real: <b style="color:#13294B;">${fmtGoalValue(it, it.actual)}</b></span>
+                <span>Meta: <b style="color:#13294B;">${it.target > 0 ? fmtGoalValue(it, it.target) : '—'}</b></span>
+              </div>
+              <div style="height:8px; border-radius:99px; background:#E9ECEF; overflow:hidden; margin-top:4px;">
+                <div style="height:8px; width:${width}%; background:${st.color}; border-radius:99px;"></div>
+              </div>
+            </div>`;
+        }).join('');
+        const goalsNote = gp.hasAny
+          ? `Metas mensuales prorrateadas a ${data.days} día(s); el margen se compara directamente.`
+          : 'No hay metas registradas: defínelas en el Panel Administrativo (recuadro "Objetivos del período").';
+
+        // 5) Ventas por día / mes (barras HTML)
+        const maxV = Math.max(...data.series.map(s => s.value), 0);
+        const showEvery = data.series.length <= 16 ? 1 : data.series.length <= 31 ? 2 : 3;
+        const bars = data.series.map((s, i) => {
+          const h = maxV > 0 ? Math.max(s.value > 0 ? 3 : 0, Math.round((s.value / maxV) * 96)) : 0;
+          return `
+            <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-width:0;">
+              ${s.value === maxV && maxV > 0 ? `<div style="font-size:7.5px; font-weight:700; color:#13294B; white-space:nowrap; margin-bottom:2px;">${fmtCompactCOP(s.value)}</div>` : ''}
+              <div style="width:70%; max-width:22px; height:${h}px; background:${VIZ.s1}; border-radius:3px 3px 0 0;"></div>
+            </div>`;
+        }).join('');
+        const labels = data.series.map((s, i) => `<div style="flex:1; text-align:center; font-size:7.5px; color:#64748B; min-width:0;">${i % showEvery === 0 ? s.label : ''}</div>`).join('');
+        const salesBody = maxV > 0 ? `
+          <div style="display:flex; align-items:flex-end; gap:2px; height:112px; border-bottom:1px solid #CBD5E1;">${bars}</div>
+          <div style="display:flex; gap:2px; margin-top:3px;">${labels}</div>
+          <div style="font-size:8.5px; color:#64748B; margin-top:4px;">${data.seriesByDay ? 'Día del mes (fecha de cierre)' : 'Mes de cierre'} · ventas netas sin IVA</div>`
+          : '<div style="font-size:10px; color:#64748B; padding:40px 4px; text-align:center;">Sin ventas en el período.</div>';
+
+        // 6) Ventas por quién atendió (barras horizontales)
+        const maxP = Math.max(...data.byPerson.map(p => p.netBase), 0);
+        const personBody = data.byPerson.length ? data.byPerson.map(p => `
+          <div style="margin-bottom:7px;">
+            <div style="display:flex; justify-content:space-between; font-size:9.5px;"><span style="color:#13294B; font-weight:700;">${escapeHTML(p.name)}</span><span style="color:#475569;">${p.count} ord. · <b style="color:#13294B;">${formatCOP(p.netBase)}</b></span></div>
+            <div style="height:8px; background:#F1F5F9; border-radius:99px; margin-top:3px; overflow:hidden;"><div style="height:8px; width:${maxP > 0 ? (p.netBase / maxP) * 100 : 0}%; background:${VIZ.s1}; border-radius:99px;"></div></div>
+          </div>`).join('')
+          : '<div style="font-size:10px; color:#64748B; padding:30px 4px; text-align:center;">Sin ventas en el período.</div>';
+
+        return `
+          <div class="pdf-avoid-break" style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
+            ${pdfPanel('Punto de equilibrio', beBody)}
+            ${pdfPanel('Mezcla de ingresos', mixBody)}
+            ${pdfPanel('Resultado del período', resultBody)}
+          </div>
+          <div class="pdf-avoid-break">
+            ${pdfPanel('Objetivos del período', `<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">${goalCells}</div><div style="font-size:8.5px; color:#94A3B8; margin-top:6px;">${goalsNote}</div>`)}
+          </div>
+          <div class="pdf-avoid-break" style="display:grid; grid-template-columns:2fr 1fr; gap:8px;">
+            ${pdfPanel(data.seriesByDay ? 'Ventas netas por día' : 'Ventas netas por mes', salesBody)}
+            ${pdfPanel('Ventas por quién atendió', personBody)}
+          </div>`;
       }
 
       function buildClosedOrdersReportHTML(type, data) {
@@ -7386,10 +7639,8 @@ notify pgrst, 'reload schema';`;
                 ${tile('Ingresos netos (sin IVA)', formatCOP(t.netBase), `M.O. ${formatCOP(t.netLabor)} · Rep. ${formatCOP(t.netParts)}`)}
                 ${tile('Utilidad bruta', formatCOP(t.grossProfit), `Margen ${fmtPct(data.grossMarginPct)} · costo rep. ${formatCOP(t.partsCost)}`, t.grossProfit >= 0 ? '#047857' : '#B91C1C')}
               </div>
-              <div class="pdf-avoid-break" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                ${tile('Costos fijos del período (prorrateados)', formatCOP(data.fixedPeriod), 'Según los costos fijos mensuales registrados en el panel')}
-                ${tile('Utilidad operativa estimada', formatCOP(data.operatingProfit), opGood ? 'Utilidad bruta − costos fijos' : 'Pérdida: los costos fijos superan la utilidad bruta', opGood ? '#047857' : '#B91C1C')}
-              </div>
+
+              ${buildReportDashboardHTML(data, opGood)}
 
               ${empty ? `
                 <div class="pdf-avoid-break" style="border:1px dashed #CBD5E1; border-radius:10px; padding:22px; text-align:center; color:#64748B; font-size:12px;">
@@ -7414,15 +7665,6 @@ notify pgrst, 'reload schema';`;
                   ${data.missingClose ? `<div style="font-size:8.5px; color:#92400E; margin-top:4px;">* Orden entregada sin fecha de cierre registrada: se usa su fecha de ingreso.</div>` : ''}
                 </div>
 
-                ${data.byPerson.length ? `
-                <div class="pdf-avoid-break" style="max-width:360px;">
-                  <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:11px; color:#13294B; margin-bottom:5px; text-transform:uppercase;">Ventas por quién atendió</div>
-                  <table style="width:100%; border-collapse:collapse;">
-                    <thead><tr style="background:#F4F6F9; color:#13294B;"><th style="${th}">Atendió</th><th style="${th} text-align:right;">Órdenes</th><th style="${th} text-align:right;">Ingreso neto</th></tr></thead>
-                    <tbody>${personRows}</tbody>
-                  </table>
-                </div>` : ''}
-
                 <div>
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
                     <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:11px; color:#13294B; text-transform:uppercase;">Datos para facturación electrónica</div>
@@ -7438,7 +7680,7 @@ notify pgrst, 'reload schema';`;
                   </table>
                 </div>`}
 
-              <div style="font-size:8.5px; color:#94A3B8; line-height:1.5; border-top:1px solid #E9ECEF; padding-top:8px;">
+              <div class="pdf-avoid-break" style="font-size:8.5px; color:#94A3B8; line-height:1.5; border-top:1px solid #E9ECEF; padding-top:8px;">
                 Se incluyen las órdenes en estado "Entregada" cuya fecha de cierre y entrega está dentro del período. Valores en pesos colombianos;
                 los precios de la app incluyen IVA 19%, que se descuenta para calcular la base, el costo de repuestos y la utilidad.
                 Los costos fijos se prorratean por día según los valores mensuales registrados en el Panel Administrativo.
@@ -7584,6 +7826,58 @@ notify pgrst, 'reload schema';`;
           </section>`;
       }
 
+      function fmtGoalValue(item, v) {
+        if (v === null || v === undefined) return '—';
+        return item.unit === 'pct' ? fmtPct(v, 1) : formatCOP(v);
+      }
+
+      function buildGoalsCardBodyHTML(d) {
+        const gp = d.goalProgress;
+        const rows = gp.items.map(it => {
+          const st = it.status;
+          const width = it.pct === null ? 0 : Math.min(100, Math.max(0, it.pct));
+          const gap = it.unit === 'pct'
+            ? (it.target > 0 && it.actual !== null ? it.actual - it.target : null)
+            : (it.target > 0 ? it.actual - it.target : null);
+          const gapText = gap === null ? 'Define la meta para medir el avance'
+            : gap >= 0 ? `Supera la meta por ${it.unit === 'pct' ? fmtPct(gap, 1).replace('%', ' pts') : formatCOP(gap)}`
+            : `Faltan ${it.unit === 'pct' ? fmtPct(-gap, 1).replace('%', ' pts') : formatCOP(-gap)}`;
+          const inputVal = it.monthly ? (it.unit === 'pct' ? String(Math.round(it.monthly)) : Math.round(it.monthly).toLocaleString('es-CO')) : '';
+          return `
+            <div class="rounded-xl border border-[#E9ECEF] p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="font-display font-bold text-sm text-[#13294B]">${it.label}</p>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border"
+                  style="color:${st.tone === 'none' ? '#64748B' : st.tone === 'good' ? VIZ.goodText : st.tone === 'warn' ? '#92400E' : '#B91C1C'}; border-color:${st.color}; background:${st.tone === 'none' ? '#F8FAFC' : '#FFFFFF'};">
+                  ${st.icon} ${st.text}${it.pct !== null ? ` · ${fmtPct(it.pct, 0)}` : ''}
+                </span>
+              </div>
+              <div class="mt-2 flex items-baseline justify-between gap-2 text-xs">
+                <span class="text-slate-500">Real: <b class="text-[#13294B] text-sm">${fmtGoalValue(it, it.actual)}</b></span>
+                <span class="text-slate-500">Meta del período: <b class="text-[#13294B]">${it.target > 0 ? fmtGoalValue(it, it.target) : '—'}</b></span>
+              </div>
+              <div class="mt-1.5 h-2.5 rounded-full bg-[#E9ECEF] overflow-hidden" role="progressbar" aria-label="${it.label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(width)}">
+                <div class="h-full rounded-full" style="width:${width}%; background:${st.color};"></div>
+              </div>
+              <p class="mt-1 text-[11px] text-slate-500">${gapText}</p>
+              <label class="mt-2 flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold text-slate-600">${it.unit === 'pct' ? 'Meta de margen' : 'Meta mensual'}</span>
+                <span class="relative w-36 shrink-0">
+                  ${it.unit === 'pct' ? '' : '<span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">$</span>'}
+                  <input type="text" inputmode="numeric" data-goal="${it.key}" value="${inputVal}" placeholder="0"
+                    class="w-full ${it.unit === 'pct' ? 'pl-3 pr-7' : 'pl-6 pr-3'} py-1.5 text-sm text-right tabular-nums border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
+                  ${it.unit === 'pct' ? '<span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>' : ''}
+                </span>
+              </label>
+            </div>`;
+        }).join('');
+        return `
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">${rows}</div>
+          <p class="mt-2 text-[11px] text-slate-400">${gp.hasAny
+            ? 'Las metas de venta son mensuales y se ajustan a los días del período elegido. El margen se compara directamente. Se guardan solas y se sincronizan con Supabase.'
+            : 'Escribe tus metas mensuales de venta (sin IVA) y el margen bruto que esperas lograr; el avance se calcula solo.'}</p>`;
+      }
+
       function renderAdminDashboard() {
         const dash = document.getElementById('adminDashboard');
         if (!dash || !admin.unlocked) return;
@@ -7613,20 +7907,27 @@ notify pgrst, 'reload schema';`;
           kpiTile({ label: 'Cotizaciones por aprobar', value: formatCOP(d.pendingQ.netRevenue), sub: `${d.pendingQ.count} presupuesto(s) esperando respuesta del cliente · hoy` })
         ].join('');
 
+        const goalsBody = buildGoalsCardBodyHTML(d);
+
         const beBody = d.breakevenRevenue === null
           ? `<p class="text-sm text-slate-500">${noFixed ? 'Registra tus costos fijos para calcular el punto de equilibrio.' : 'Aún no hay ventas con margen para calcularlo.'}</p>`
           : `
             <div class="space-y-3">
-              <div>
-                <p class="text-xs text-slate-500">Ventas netas necesarias para cubrir costos fijos</p>
-                <p class="font-display font-extrabold text-2xl text-[#13294B]">${formatCOP(d.breakevenRevenue)}</p>
-              </div>
-              <div>
-                <div class="flex justify-between text-xs font-semibold text-slate-600 mb-1">
-                  <span>Alcanzado: ${formatCOP(s.netRevenue)}</span><span>${fmtPct(beProgress, 0)}</span>
+              <div class="relative h-44">
+                <canvas id="adminChartBreakeven" role="img" aria-label="Avance hacia el punto de equilibrio: ${fmtPct(beProgress, 0)}"></canvas>
+                <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span class="font-display font-extrabold text-2xl ${beProgress >= 100 ? 'text-[#006c10]' : 'text-[#13294B]'}">${fmtPct((s.netRevenue / d.breakevenRevenue) * 100, 0)}</span>
+                  <span class="text-[11px] text-slate-500">${beProgress >= 100 ? '✓ equilibrio superado' : 'del equilibrio'}</span>
                 </div>
-                <div class="h-3 rounded-full bg-[#E9ECEF] overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(beProgress)}">
-                  <div class="h-full rounded-full" style="width:${beProgress}%; background:${beProgress >= 100 ? VIZ.good : VIZ.s1};"></div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="rounded-xl bg-[#F4F6F9] p-2.5">
+                  <p class="text-[11px] text-slate-500 font-semibold">Equilibrio (ventas netas)</p>
+                  <p class="font-display font-bold text-[#13294B]">${formatCOP(d.breakevenRevenue)}</p>
+                </div>
+                <div class="rounded-xl bg-[#F4F6F9] p-2.5">
+                  <p class="text-[11px] text-slate-500 font-semibold">Alcanzado</p>
+                  <p class="font-display font-bold text-[#13294B]">${formatCOP(s.netRevenue)}</p>
                 </div>
               </div>
               <ul class="text-xs text-slate-600 space-y-1.5">
@@ -7706,14 +8007,18 @@ notify pgrst, 'reload schema';`;
           ${buildClosedReportsCardHTML(d)}
 
           <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
-            ${card('Evolución mensual', `Ingresos netos por mes de entrega, costos totales (repuestos + fijos) y utilidad operativa · últimos ${d.monthly.length} meses`, chartBox('adminChartMonthly', 'h-72', 'Gráfico de evolución mensual'), 'xl:col-span-2')}
+            ${card('Objetivos del período', `Metas mensuales prorrateadas a ${d.period.days} día(s) · ${escapeHTML(d.period.label)}`, goalsBody, 'xl:col-span-2')}
             ${card('Punto de equilibrio', escapeHTML(d.period.label), beBody)}
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+            ${card('Evolución mensual', `Ingresos netos por mes de entrega, costos totales (repuestos + fijos) y utilidad operativa · últimos ${d.monthly.length} meses`, chartBox('adminChartMonthly', 'h-72', 'Gráfico de evolución mensual'), 'xl:col-span-2')}
+            ${card('Mezcla de ingresos', 'Mano de obra vs. repuestos (sin IVA)', s.netRevenue > 0 ? chartBox('adminChartMix', 'h-64', 'Gráfico de mezcla de ingresos') : '<p class="text-sm text-slate-400 py-10 text-center">Sin ingresos en el período.</p>')}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             ${card('Costos fijos mensuales', 'Simula escenarios cambiando los valores', costsBody)}
             ${card('Composición de costos fijos', 'Peso de cada rubro en el total mensual', noFixed ? '<p class="text-sm text-slate-400 py-10 text-center">Sin costos fijos registrados.</p>' : chartBox('adminChartFixed', 'h-64', 'Gráfico de composición de costos fijos'))}
-            ${card('Mezcla de ingresos', 'Mano de obra vs. repuestos (sin IVA)', s.netRevenue > 0 ? chartBox('adminChartMix', 'h-64', 'Gráfico de mezcla de ingresos') : '<p class="text-sm text-slate-400 py-10 text-center">Sin ingresos en el período.</p>')}
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -7768,6 +8073,29 @@ notify pgrst, 'reload schema';`;
               renderAdminDashboard();
               if (focusedKey) {
                 const el = document.querySelector(`[data-fixed-cost="${focusedKey}"]`);
+                if (el) { el.focus(); const len = el.value.length; el.setSelectionRange(len, len); }
+              }
+            }, 700);
+          });
+        });
+
+        // Eventos: objetivos (montos mensuales y margen %)
+        dash.querySelectorAll('[data-goal]').forEach(input => {
+          input.addEventListener('input', (e) => {
+            const key = e.target.dataset.goal;
+            const raw = e.target.value.replace(key === 'margin' ? /[^\d]/g : /\D/g, '');
+            let val = raw ? Number(raw) : 0;
+            if (key === 'margin') { val = Math.min(100, val); e.target.value = raw ? String(val) : ''; }
+            else e.target.value = raw ? val.toLocaleString('es-CO') : '';
+            const goals = getGoals();
+            goals[key] = val;
+            saveGoals(goals);
+            clearTimeout(admin.goalsSaveTimer);
+            admin.goalsSaveTimer = setTimeout(() => {
+              const focusedKey = document.activeElement?.dataset?.goal;
+              renderAdminDashboard();
+              if (focusedKey) {
+                const el = document.querySelector(`[data-goal="${focusedKey}"]`);
                 if (el) { el.focus(); const len = el.value.length; el.setSelectionRange(len, len); }
               }
             }, 700);
@@ -7863,6 +8191,31 @@ notify pgrst, 'reload schema';`;
             scales: { x: { ...catAxis, grid: { display: false } }, y: { ...moneyAxis } }
           }
         });
+
+        // 1b. Punto de equilibrio (dona: alcanzado vs. faltante; excedente si se supera)
+        if (d.breakevenRevenue) {
+          const reached = d.sum.netRevenue;
+          const be = d.breakevenRevenue;
+          const over = reached >= be;
+          mk('adminChartBreakeven', {
+            type: 'doughnut',
+            data: {
+              labels: over ? ['Equilibrio cubierto', 'Excedente sobre el equilibrio'] : ['Alcanzado', 'Falta para el equilibrio'],
+              datasets: [{
+                data: over ? [be, reached - be] : [reached, be - reached],
+                backgroundColor: over ? [VIZ.s1, VIZ.good] : [VIZ.s1, '#E9ECEF'],
+                borderColor: '#ffffff', borderWidth: 2, hoverOffset: 4
+              }]
+            },
+            options: {
+              responsive: true, maintainAspectRatio: false, cutout: '72%', rotation: -90, circumference: 360,
+              plugins: {
+                legend: { display: false },
+                tooltip: { ...tooltip, callbacks: { label: ctx => ` ${ctx.label}: ${formatCOP(ctx.parsed)}` } }
+              }
+            }
+          });
+        }
 
         // 2. Composición costos fijos (barra horizontal, una serie)
         if (d.fixedMonthly > 0) {
