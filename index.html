@@ -8509,10 +8509,22 @@ notify pgrst, 'reload schema';</pre>
         const pct = max > 0 ? Math.max(2, Math.round(value / max * 100)) : 0;
         return `<div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${value > 0 ? pct : 0}%; background:${color}"></div></div>`;
       }
-      function cajaOrderOptionsHTML(rows, selected, { emptyLabel, showPending = true } = {}) {
+      function cajaOrderOptionsHTML(rows, selected, { emptyLabel, showPending = true, extra = [], extraLabel = 'Otras órdenes' } = {}) {
         const sel = String(selected || '');
-        const opts = rows.map(r => `<option value="${escapeHTML(r.o.id)}" ${r.o.id === sel ? 'selected' : ''}>${escapeHTML(cajaOrderLabel(r.o))} · ${escapeHTML(r.o.client?.name || 'Sin cliente')}${showPending ? ` · saldo ${formatCOP(r.pending)}` : ''}</option>`).join('');
-        return `<option value="">${escapeHTML(emptyLabel || '— Sin OT —')}</option>${opts}`;
+        const opt = r => `<option value="${escapeHTML(r.o.id)}" ${r.o.id === sel ? 'selected' : ''}>${escapeHTML(cajaOrderLabel(r.o))} · ${escapeHTML(r.o.client?.name || 'Sin cliente')}${showPending ? ` · saldo ${formatCOP(r.pending)}` : ''}</option>`;
+        const main = rows.map(opt).join('');
+        const more = extra.length ? `<optgroup label="${escapeHTML(extraLabel)}">${extra.map(opt).join('')}</optgroup>` : '';
+        return `<option value="">${escapeHTML(emptyLabel || '— Sin OT —')}</option>${rows.length && extra.length ? `<optgroup label="Con saldo pendiente">${main}</optgroup>` : main}${more}`;
+      }
+      // Todas las órdenes reales que no están en la lista principal (pagadas, entregadas antes de iniciar la caja,
+      // descartadas o cotizaciones aún sin aprobar): también se les puede registrar un cobro
+      function cajaOtherOrderRows(excludeRows) {
+        const skip = new Set(excludeRows.map(r => r.o.id));
+        const pays = cajaPaymentsByOrder();
+        return (state.orders || [])
+          .filter(o => !o._isSample && !skip.has(o.id))
+          .map(o => cajaOrderStatus(o, pays))
+          .sort((a, b) => String(b.o.orderNumber).localeCompare(String(a.o.orderNumber), 'es', { numeric: true }));
       }
 
       /* ---------- Pestaña Resumen ---------- */
@@ -8647,7 +8659,7 @@ notify pgrst, 'reload schema';</pre>
           fields = `
             <div class="lg:col-span-12"><span class="${INV_LABEL}">Medio de pago del cliente *</span>${btnGroup('method', CAJA_IN_METHODS, d.method)}</div>
             <label class="block lg:col-span-5"><span class="${INV_LABEL}">Orden de servicio (OT)</span>
-              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(rows, d.orderId, { emptyLabel: '— Sin OT: otro ingreso (venta de mostrador, etc.) —' })}</select></label>
+              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(rows, d.orderId, { emptyLabel: '— Sin OT: otro ingreso (venta de mostrador, etc.) —', extra: cajaOtherOrderRows(rows), extraLabel: 'Otras órdenes (sin saldo, anteriores a la caja o cotizaciones)' })}</select></label>
             ${input('amount', 'Valor recibido *', moneyAttrs, 'lg:col-span-2')}
             ${input('date', 'Fecha', 'type="date"', 'lg:col-span-2')}
             ${input('ref', d.method === 'efectivo' ? 'N° recibo (opcional)' : 'N° de transacción / comprobante', 'placeholder="Referencia"', 'lg:col-span-3')}
@@ -8678,7 +8690,7 @@ notify pgrst, 'reload schema';</pre>
             ${input('concept', 'Concepto *', 'placeholder="Qué se compró o pagó"', 'lg:col-span-4')}
             ${input('doc', 'N° factura / soporte', 'placeholder="FE-0000"', 'lg:col-span-2')}
             <label class="block lg:col-span-3"><span class="${INV_LABEL}">OT relacionada (opcional)</span>
-              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(orderRows, d.orderId, { emptyLabel: '— Sin OT —', showPending: false })}</select></label>
+              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(orderRows, d.orderId, { emptyLabel: '— Sin OT —', showPending: false, extra: cajaOtherOrderRows(orderRows), extraLabel: 'Otras órdenes (entregadas hace más de 45 días o cotizaciones)' })}</select></label>
             ${meth.liab === 'socio' ? `
               <label class="block lg:col-span-4"><span class="${INV_LABEL}">Socio que pagó *</span>
                 <input name="partner" data-caja-draft list="cajaPartnerOptions" value="${escapeHTML(d.partner)}" autocomplete="off" placeholder="${cfg.partners.length ? 'Elige o escribe el nombre' : 'Nombre del socio'}" class="${INV_INPUT}" /></label>
