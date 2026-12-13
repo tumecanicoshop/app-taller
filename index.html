@@ -8518,11 +8518,12 @@ notify pgrst, 'reload schema';</pre>
       }
       // Todas las órdenes reales que no están en la lista principal (pagadas, entregadas antes de iniciar la caja,
       // descartadas o cotizaciones aún sin aprobar): también se les puede registrar un cobro
-      function cajaOtherOrderRows(excludeRows) {
+      function cajaOtherOrderRows(excludeRows, selectedId = '') {
         const skip = new Set(excludeRows.map(r => r.o.id));
         const pays = cajaPaymentsByOrder();
+        // La orden ya elegida (p. ej. desde "+ Registrar pago" de la OT) aparece siempre, sea cual sea su estado
         return (state.orders || [])
-          .filter(o => !o._isSample && !skip.has(o.id))
+          .filter(o => !skip.has(o.id) && (!o._isSample || o.id === selectedId))
           .map(o => cajaOrderStatus(o, pays))
           .sort((a, b) => String(b.o.orderNumber).localeCompare(String(a.o.orderNumber), 'es', { numeric: true }));
       }
@@ -8659,7 +8660,7 @@ notify pgrst, 'reload schema';</pre>
           fields = `
             <div class="lg:col-span-12"><span class="${INV_LABEL}">Medio de pago del cliente *</span>${btnGroup('method', CAJA_IN_METHODS, d.method)}</div>
             <label class="block lg:col-span-5"><span class="${INV_LABEL}">Orden de servicio (OT)</span>
-              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(rows, d.orderId, { emptyLabel: '— Sin OT: otro ingreso (venta de mostrador, etc.) —', extra: cajaOtherOrderRows(rows), extraLabel: 'Otras órdenes (sin saldo, anteriores a la caja o cotizaciones)' })}</select></label>
+              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(rows, d.orderId, { emptyLabel: '— Sin OT: otro ingreso (venta de mostrador, etc.) —', extra: cajaOtherOrderRows(rows, d.orderId), extraLabel: 'Otras órdenes (sin saldo, anteriores a la caja o cotizaciones)' })}</select></label>
             ${input('amount', 'Valor recibido *', moneyAttrs, 'lg:col-span-2')}
             ${input('date', 'Fecha', 'type="date"', 'lg:col-span-2')}
             ${input('ref', d.method === 'efectivo' ? 'N° recibo (opcional)' : 'N° de transacción / comprobante', 'placeholder="Referencia"', 'lg:col-span-3')}
@@ -8690,7 +8691,7 @@ notify pgrst, 'reload schema';</pre>
             ${input('concept', 'Concepto *', 'placeholder="Qué se compró o pagó"', 'lg:col-span-4')}
             ${input('doc', 'N° factura / soporte', 'placeholder="FE-0000"', 'lg:col-span-2')}
             <label class="block lg:col-span-3"><span class="${INV_LABEL}">OT relacionada (opcional)</span>
-              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(orderRows, d.orderId, { emptyLabel: '— Sin OT —', showPending: false, extra: cajaOtherOrderRows(orderRows), extraLabel: 'Otras órdenes (entregadas hace más de 45 días o cotizaciones)' })}</select></label>
+              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(orderRows, d.orderId, { emptyLabel: '— Sin OT —', showPending: false, extra: cajaOtherOrderRows(orderRows, d.orderId), extraLabel: 'Otras órdenes (entregadas hace más de 45 días o cotizaciones)' })}</select></label>
             ${meth.liab === 'socio' ? `
               <label class="block lg:col-span-4"><span class="${INV_LABEL}">Socio que pagó *</span>
                 <input name="partner" data-caja-draft list="cajaPartnerOptions" value="${escapeHTML(d.partner)}" autocomplete="off" placeholder="${cfg.partners.length ? 'Elige o escribe el nombre' : 'Nombre del socio'}" class="${INV_INPUT}" /></label>
