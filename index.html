@@ -198,6 +198,15 @@
           <span id="invAlertBadge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FCD116] text-[#13294B] text-[10px] font-extrabold leading-[18px] text-center"></span>
         </button>
 
+        <button id="btnOpenCaja" type="button" title="Caja: cobros, pagos, saldos y arqueo"
+          class="relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition border border-white/15">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
+          </svg>
+          <span class="hidden lg:inline">Caja</span>
+          <span id="cajaAlertBadge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EB3C7D] text-white text-[10px] font-extrabold leading-[18px] text-center"></span>
+        </button>
+
         <button id="btnOpenAdminPanel" type="button" title="Panel Administrativo (protegido con contraseña)"
           class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition border border-white/15">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -442,7 +451,7 @@
           </button>
           <div id="cloudDiagSqlSection" class="hidden p-3 space-y-2 border-t border-slate-200 bg-white">
             <p class="text-[11px] text-slate-600 leading-relaxed">
-              Crea la tabla de órdenes, el directorio de proveedores, el inventario, el bucket de fotos <strong>fotos-reportes</strong> y todos los permisos. Cópialo, pégalo en el <strong>SQL Editor</strong> de tu proyecto y pulsa <strong>Run</strong> (si Supabase pregunta por una "operación destructiva", confirma: solo reemplaza permisos, no borra datos). Se puede ejecutar varias veces.
+              Crea la tabla de órdenes, el directorio de proveedores, el inventario, la caja, el bucket de fotos <strong>fotos-reportes</strong> y todos los permisos. Cópialo, pégalo en el <strong>SQL Editor</strong> de tu proyecto y pulsa <strong>Run</strong> (si Supabase pregunta por una "operación destructiva", confirma: solo reemplaza permisos, no borra datos). Se puede ejecutar varias veces.
             </p>
             <pre id="cloudRepairSqlCode" class="p-2.5 rounded-lg bg-[#13294B] text-emerald-300 font-mono text-[10.5px] overflow-x-auto max-h-64 leading-relaxed select-all">-- ===== TuMecanico.shop · Instalación / reparación Supabase =====
 -- Se puede ejecutar varias veces sin borrar datos.
@@ -557,7 +566,28 @@ create policy "Solo taller autenticado puede gestionar movimientos"
   on public.inventario_movimientos for all to authenticated
   using (true) with check (true);
 
--- 6) Refrescar la API para que vea los cambios de inmediato
+-- 6) Caja: cobros, pagos, traslados, arqueos y configuración
+create table if not exists public.caja_movimientos (
+  id text primary key,
+  fecha text,
+  tipo text,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz default now()
+);
+
+create index if not exists caja_movimientos_fecha_idx
+  on public.caja_movimientos (fecha);
+
+grant select, insert, update, delete on table public.caja_movimientos to authenticated;
+revoke all on table public.caja_movimientos from anon;
+alter table public.caja_movimientos enable row level security;
+
+drop policy if exists "Solo taller autenticado puede gestionar caja" on public.caja_movimientos;
+create policy "Solo taller autenticado puede gestionar caja"
+  on public.caja_movimientos for all to authenticated
+  using (true) with check (true);
+
+-- 7) Refrescar la API para que vea los cambios de inmediato
 notify pgrst, 'reload schema';</pre>
             <div class="flex flex-wrap gap-2">
               <button id="btnCopyRepairSql" type="button"
@@ -868,6 +898,11 @@ notify pgrst, 'reload schema';</pre>
       const MIN_PARTS_MARGIN = 20; // Meta mínima de margen bruto en repuestos (%)
       const MAX_LABOR_ROWS = 3;    // Hasta 3 tipos de mano de obra
       const MAX_PARTS_ROWS = 8;    // Hasta 8 espacios para repuestos
+      // Trabajos subcontratados (rectificadora, tornero, latonería externa...). Se guardan al final de quote.parts
+      // con kind 'sub': para el cliente se leen igual que un repuesto; solo el taller los ve como subcontratados.
+      const MAX_SUB_ROWS = 2;
+      const QUOTE_PART_SLOTS = MAX_PARTS_ROWS + MAX_SUB_ROWS;
+      function isSubPartRow(row) { return row?.kind === 'sub'; }
 
       const SHOP_INFO = {
         name: 'TuMecanico.shop',
@@ -908,10 +943,12 @@ notify pgrst, 'reload schema';</pre>
         return REQ_SOURCE_OPTIONS.find(o => o.value === reqSourceOf(it)).short;
       }
       function reqTotalsBySource(items) {
-        const totals = { compra: 0, inventario: 0, consignacion: 0, total: 0 };
+        // "compra" incluye los trabajos subcontratados (se pagan igual a un proveedor); "subcontrato" los separa para mostrarlos
+        const totals = { compra: 0, inventario: 0, consignacion: 0, subcontrato: 0, total: 0 };
         (items || []).forEach(it => {
           const cost = Math.max(0, parseNum(it.cost));
           totals[reqSourceOf(it)] += cost;
+          if (it.subcontract) totals.subcontrato += cost;
           totals.total += cost;
         });
         return totals;
@@ -1176,7 +1213,7 @@ notify pgrst, 'reload schema';</pre>
             ? escapeHTML(String(v).trim())
             : '<span style="color:#B91C1C; font-weight:700;">PENDIENTE</span>';
           return `
-            <div style="font-weight:700; color:#13294B;">Compra directa</div>
+            <div style="font-weight:700; color:#13294B;">${r.it.subcontract ? 'Trabajo subcontratado' : 'Compra directa'}</div>
             <div style="color:#475569;">${val(r.it.supplier)}</div>
             <div style="color:#64748B;">NIT ${val(r.it.supplierNit)} · Fact. ${val(r.it.invoiceNumber)}</div>`;
         };
@@ -1215,7 +1252,10 @@ notify pgrst, 'reload schema';</pre>
           </table>`;
       }
       function reqTotalsBreakdownText(t) {
-        return REQ_SOURCE_OPTIONS.filter(o => t[o.value] > 0).map(o => `${o.short}: ${formatCOP(t[o.value])}`).join(' · ');
+        const shown = { ...t, compra: t.compra - (t.subcontrato || 0) };
+        const parts = REQ_SOURCE_OPTIONS.filter(o => shown[o.value] > 0).map(o => `${o.short}: ${formatCOP(shown[o.value])}`);
+        if (t.subcontrato > 0) parts.push(`Subcontratados: ${formatCOP(t.subcontrato)}`);
+        return parts.join(' · ');
       }
 
       // Persona que atendió al cliente
@@ -1392,6 +1432,18 @@ notify pgrst, 'reload schema';</pre>
       }
 
       function createEmptyPartRow(idx) {
+        if (idx >= MAX_PARTS_ROWS) {
+          return {
+            id: `sub_${idx - MAX_PARTS_ROWS + 1}`,
+            kind: 'sub',
+            qty: 1,
+            description: '',
+            brandRef: '',
+            subSupplier: '', // taller o proveedor que hace el trabajo (solo uso interno)
+            unitCost: 0,
+            unitSale: 0
+          };
+        }
         return {
           id: `part_${idx + 1}`,
           qty: 1,
@@ -1432,7 +1484,7 @@ notify pgrst, 'reload schema';</pre>
             validityDays: 15,
             priceFormat: 'detailed', // 'detailed' (IVA desglosado) | 'simple' (precio final, sin mencionar IVA)
             labor: Array.from({ length: MAX_LABOR_ROWS }, (_, i) => createEmptyLaborRow(i)),
-            parts: Array.from({ length: MAX_PARTS_ROWS }, (_, i) => createEmptyPartRow(i))
+            parts: Array.from({ length: QUOTE_PART_SLOTS }, (_, i) => createEmptyPartRow(i))
           },
           requisition: {
             reqNumber: isOTNumber(orderNumber) ? orderNumber.replace(/^OT-/i, 'REQ-') : '',
@@ -1596,16 +1648,18 @@ notify pgrst, 'reload schema';</pre>
               ...createEmptyLaborRow(i),
               ...(raw?.quote?.labor?.[i] || {})
             })),
-            parts: Array.from({ length: MAX_PARTS_ROWS }, (_, i) => ({
-              ...createEmptyPartRow(i),
-              ...(raw?.quote?.parts?.[i] || {})
-            }))
+            parts: Array.from({ length: QUOTE_PART_SLOTS }, (_, i) => {
+              const row = { ...createEmptyPartRow(i), ...(raw?.quote?.parts?.[i] || {}) };
+              // El tipo lo define la posición: las últimas filas son siempre subcontratados
+              if (i >= MAX_PARTS_ROWS) { row.kind = 'sub'; row.invCode = ''; } else delete row.kind;
+              return row;
+            })
           },
           requisition: {
             ...base.requisition,
             ...(raw?.requisition || {}),
             items: Array.isArray(raw?.requisition?.items)
-              ? raw.requisition.items.map(it => ({ ...it, source: reqSourceOf(it), supplierNit: normalizeNit(it?.supplierNit), invoiceNumber: it?.invoiceNumber || '' }))
+              ? raw.requisition.items.map(it => ({ ...it, source: it?.subcontract ? 'compra' : reqSourceOf(it), supplierNit: normalizeNit(it?.supplierNit), invoiceNumber: it?.invoiceNumber || '' }))
               : []
           },
           report: {
@@ -1630,6 +1684,11 @@ notify pgrst, 'reload schema';</pre>
       /* =========================================================================
          4. MOTOR FINANCIERO (IVA INCLUIDO EN ENTRADA Y MARGEN BRUTO REPUESTOS)
          ========================================================================= */
+      function quoteCountsText(fin) {
+        const subs = fin.activeSubs.length;
+        return `${fin.activeLabor.length}/${MAX_LABOR_ROWS} M.O. · ${fin.activeParts.length - subs}/${MAX_PARTS_ROWS} Rep.${subs ? ` · ${subs} Sub.` : ''}`;
+      }
+
       function computeOrderFinancials(order) {
         const laborRows = (order.quote?.labor || []).map(row => {
           const hours = Math.max(0, parseNum(row.hours));
@@ -1678,7 +1737,9 @@ notify pgrst, 'reload schema';</pre>
         });
 
         const activeLabor = laborRows.filter(r => r.isActive);
+        // Repuestos y subcontratados suman juntos (el cliente los ve igual); el conteo interno los separa
         const activeParts = partRows.filter(r => r.isActive);
+        const activeSubs = activeParts.filter(isSubPartRow);
 
         const laborTotalSale = activeLabor.reduce((s, r) => s + r.salePrice, 0);
         const partsTotalCost = activeParts.reduce((s, r) => s + r.rowTotalCost, 0);
@@ -1707,6 +1768,7 @@ notify pgrst, 'reload schema';</pre>
           partRows,
           activeLabor,
           activeParts,
+          activeSubs,
           laborTotalSale,
           partsTotalCost,
           partsTotalSale,
@@ -2406,8 +2468,9 @@ notify pgrst, 'reload schema';</pre>
           // Directorio de proveedores: carga inicial desde las requisiciones (una vez) y sincronización
           if (!loadSupplierStore().seeded) seedSuppliersFromOrders();
           syncSuppliersWithCloud();
-          // Inventario (catálogo y movimientos)
+          // Inventario (catálogo y movimientos) y caja
           syncInventoryWithCloud();
+          syncCajaWithCloud();
 
           lastCloudPullAt = Date.now();
           clearCloudError();
@@ -3279,12 +3342,13 @@ notify pgrst, 'reload schema';</pre>
         if (elClient) elClient.textContent = order.client.name || 'Cliente sin registrar';
         if (elVehicle) elVehicle.textContent = `${order.vehicle.brandLine || 'Vehículo sin definir'} ${order.vehicle.year || ''}`;
         if (elTotal) elTotal.textContent = formatCOP(fin.grandTotalSale);
+        cajaRefreshOrderCard(order);
 
         const subQuote = document.querySelector('[data-tab-sub="quote"]');
         if (subQuote) {
           subQuote.textContent = fin.isMarginAlert
             ? '⚠️ ¡Margen < 20%!'
-            : `${fin.activeLabor.length}/3 M.O. · ${fin.activeParts.length}/8 Rep.`;
+            : quoteCountsText(fin);
         }
 
         renderOrdersSidebar();
@@ -3327,7 +3391,7 @@ notify pgrst, 'reload schema';</pre>
           {
             id: 'quote',
             label: '1. Cotización',
-            sub: fin.isMarginAlert ? '⚠️ ¡Margen < 20%!' : `${fin.activeLabor.length}/3 M.O. · ${fin.activeParts.length}/8 Rep.`,
+            sub: fin.isMarginAlert ? '⚠️ ¡Margen < 20%!' : quoteCountsText(fin),
             alert: fin.isMarginAlert,
             icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>'
           },
@@ -4019,6 +4083,9 @@ notify pgrst, 'reload schema';</pre>
               </div>
             </div>
 
+            <!-- Pagos del cliente (módulo de caja) -->
+            <div id="osPaymentsMount"></div>
+
             <!-- Cotización de la orden: siempre disponible para agregar adicionales -->
             <div id="osQuoteMount"></div>
           </div>
@@ -4067,6 +4134,7 @@ notify pgrst, 'reload schema';</pre>
           });
         });
 
+        mountCajaOrderCard(mount, order);
         renderTabQuote(mount.querySelector('#osQuoteMount'), order, { embedded: true });
       }
 
@@ -4215,7 +4283,7 @@ notify pgrst, 'reload schema';</pre>
                 <h3 class="font-display font-bold text-sm uppercase">Repuestos e Insumos (hasta ${MAX_PARTS_ROWS} espacios)</h3>
                 <button type="button" id="btnSyncQuoteToReq"
                   class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-display font-bold text-xs transition">
-                  Enviar repuestos a Requisición →
+                  Enviar repuestos y subcontratados a Requisición →
                 </button>
               </div>
               <div class="overflow-x-auto">
@@ -4235,7 +4303,7 @@ notify pgrst, 'reload schema';</pre>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100">
-                    ${fin.partRows.map((row, idx) => `
+                    ${fin.partRows.slice(0, MAX_PARTS_ROWS).map((row, idx) => `
                       <tr>
                         <td class="px-2 py-2 text-center font-bold text-[#13294B]">${idx + 1}</td>
                         <td class="px-2 py-2">
@@ -4270,6 +4338,65 @@ notify pgrst, 'reload schema';</pre>
               </div>
             </div>
 
+            <!-- Trabajos subcontratados: para el cliente se leen como un repuesto más -->
+            <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden">
+              <div class="px-4 sm:px-5 py-3.5 bg-[#1E3A68] text-white flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-display font-bold text-sm uppercase">Trabajos Subcontratados (hasta ${MAX_SUB_ROWS})</h3>
+                <span class="text-[11px] text-slate-200">🔒 El cliente los ve como un repuesto más: no se menciona el subcontrato ni el taller.</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs sm:text-sm min-w-[1120px]">
+                  <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[11px] uppercase border-b border-[#E9ECEF]">
+                    <tr>
+                      <th class="px-2 py-2.5 text-center w-8">#</th>
+                      <th class="px-2 py-2.5 text-center w-16">Cant.</th>
+                      <th class="px-2 py-2.5 text-left">Descripción (como la lee el cliente)</th>
+                      <th class="px-2 py-2.5 text-left w-48">Taller / proveedor (interno)</th>
+                      <th class="px-2 py-2.5 text-right w-32">Costo unit. (IVA inc.)</th>
+                      <th class="px-2 py-2.5 text-right w-32">Venta unit. (IVA inc.)</th>
+                      <th class="px-2 py-2.5 text-center w-16"></th>
+                      <th class="px-2 py-2.5 text-right w-28">Total venta</th>
+                      <th class="px-2 py-2.5 text-center w-20">Margen</th>
+                      <th class="px-2 py-2.5 text-center w-8"></th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${fin.partRows.slice(MAX_PARTS_ROWS).map((row, j) => {
+                      const idx = MAX_PARTS_ROWS + j;
+                      return `
+                      <tr>
+                        <td class="px-2 py-2 text-center font-bold text-[#13294B]">S${j + 1}</td>
+                        <td class="px-2 py-2">
+                          <input type="number" min="0" step="1" data-part-idx="${idx}" data-part-field="qty" value="${order.quote.parts[idx].qty || ''}" class="${numCls} text-center" />
+                        </td>
+                        <td class="px-2 py-2">
+                          <input type="text" data-part-idx="${idx}" data-part-field="description" value="${escapeHTML(row.description)}" placeholder="Ej. Rectificación de culata, torneado de discos..." autocomplete="off" class="${inputCls}" />
+                        </td>
+                        <td class="px-2 py-2">
+                          <input type="text" data-part-idx="${idx}" data-part-field="subSupplier" value="${escapeHTML(row.subSupplier || '')}" placeholder="Quién lo hace" class="${inputCls}" />
+                        </td>
+                        <td class="px-2 py-2">
+                          <input type="number" min="0" step="500" data-part-idx="${idx}" data-part-field="unitCost" value="${row.unitCost || ''}" placeholder="0" class="${numCls}" />
+                        </td>
+                        <td class="px-2 py-2">
+                          <input type="number" min="0" step="500" data-part-idx="${idx}" data-part-field="unitSale" value="${row.unitSale || ''}" placeholder="0" class="${numCls}" />
+                        </td>
+                        <td class="px-2 py-2 text-center">
+                          <button type="button" data-part-suggest="${idx}" title="Calcular precio de venta con 25% de margen bruto"
+                            class="px-2 py-1 rounded-lg bg-[#FDE8F2] hover:bg-pink-200 text-[#EB3C7D] font-display font-bold text-[10px] transition">+25%</button>
+                        </td>
+                        <td class="px-2 py-2 text-right font-display font-bold text-[#13294B]" data-part-total="${idx}">${formatCOP(row.rowTotalSale)}</td>
+                        <td class="px-2 py-2 text-center font-bold" data-part-margin="${idx}">${marginHTML(row.rowMarginPct)}</td>
+                        <td class="px-2 py-2 text-center">
+                          <button type="button" data-clear-part="${idx}" title="Limpiar fila" class="p-1.5 text-slate-400 hover:text-[#EB3C7D] transition">✕</button>
+                        </td>
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <!-- Resúmenes: interno (rentabilidad) y cliente (liquidación) -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5 space-y-3">
@@ -4281,9 +4408,9 @@ notify pgrst, 'reload schema';</pre>
                 </div>
                 <p class="text-[11px] text-slate-400 -mt-1">Solo para el taller · no aparece en el presupuesto del cliente.</p>
                 <div class="text-sm space-y-1.5">
-                  <div class="flex justify-between text-slate-600"><span>Costo repuestos (IVA inc.)</span><strong id="intPartsCost">${formatCOP(fin.partsTotalCost)}</strong></div>
-                  <div class="flex justify-between text-slate-600"><span>Venta repuestos (IVA inc.)</span><strong id="intPartsSale">${formatCOP(fin.partsTotalSale)}</strong></div>
-                  <div class="flex justify-between text-emerald-700"><span>Utilidad bruta repuestos</span><strong id="intPartsProfit">${formatCOP(fin.partsProfit)}</strong></div>
+                  <div class="flex justify-between text-slate-600"><span>Costo repuestos y subcontratados (IVA inc.)</span><strong id="intPartsCost">${formatCOP(fin.partsTotalCost)}</strong></div>
+                  <div class="flex justify-between text-slate-600"><span>Venta repuestos y subcontratados (IVA inc.)</span><strong id="intPartsSale">${formatCOP(fin.partsTotalSale)}</strong></div>
+                  <div class="flex justify-between text-emerald-700"><span>Utilidad bruta repuestos y subcontratados</span><strong id="intPartsProfit">${formatCOP(fin.partsProfit)}</strong></div>
                   <div class="flex justify-between text-slate-600"><span>Mano de obra (IVA inc.)</span><strong id="intLaborSale">${formatCOP(fin.laborTotalSale)}</strong></div>
                   <div class="flex justify-between pt-2 mt-1 border-t border-slate-200 text-[#13294B] font-display font-extrabold"><span>Utilidad bruta total</span><span id="intGrandProfit">${formatCOP(fin.grandProfit)}</span></div>
                 </div>
@@ -4417,6 +4544,7 @@ notify pgrst, 'reload schema';</pre>
         };
         mount.querySelectorAll('[data-part-field="description"]').forEach(input => {
           const idx = parseInt(input.getAttribute('data-part-idx'), 10);
+          if (idx >= MAX_PARTS_ROWS) return; // los subcontratados no salen de bodega
           invAttachQuotePicker(input, (item) => applyInvItemToPart(idx, item));
         });
         mount.querySelectorAll('[data-part-invreset]').forEach(btn => {
@@ -4432,7 +4560,7 @@ notify pgrst, 'reload schema';</pre>
           input.addEventListener('input', () => {
             const idx = parseInt(input.getAttribute('data-part-idx'), 10);
             const field = input.getAttribute('data-part-field');
-            if (field === 'description' || field === 'brandRef') {
+            if (field === 'description' || field === 'brandRef' || field === 'subSupplier') {
               const part = order.quote.parts[idx];
               part[field] = input.value;
               if (field === 'description') {
@@ -4457,7 +4585,7 @@ notify pgrst, 'reload schema';</pre>
             const idx = parseInt(btn.getAttribute('data-part-suggest'), 10);
             const cost = Math.max(0, parseNum(order.quote.parts[idx].unitCost));
             if (cost <= 0) {
-              showToast('Ingresa primero el costo unitario del repuesto.', 'warning');
+              showToast(idx >= MAX_PARTS_ROWS ? 'Ingresa primero lo que te cobra el taller por el trabajo.' : 'Ingresa primero el costo unitario del repuesto.', 'warning');
               return;
             }
             order.quote.parts[idx].unitSale = Math.round((cost / 0.75) / 100) * 100;
@@ -4601,7 +4729,7 @@ notify pgrst, 'reload schema';</pre>
       function syncQuotePartsToRequisition(order) {
         const fin = computeOrderFinancials(order);
         if (fin.activeParts.length === 0) {
-          showToast('No hay repuestos activos en la cotización para importar.', 'warning');
+          showToast('No hay repuestos ni trabajos subcontratados en la cotización para importar.', 'warning');
           return;
         }
 
@@ -4611,7 +4739,26 @@ notify pgrst, 'reload schema';</pre>
 
         fin.activeParts.forEach(p => {
           const descKey = (p.description || '').trim().toLowerCase();
-          if (!existingDescs.has(descKey)) {
+          if (!existingDescs.has(descKey) && isSubPartRow(p)) {
+            // Trabajo subcontratado: se paga al taller externo como una compra (NIT, factura y costo real)
+            const known = findSupplierByName(p.subSupplier, getSupplierDirectory());
+            order.requisition.items.push({
+              id: 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              description: p.description || 'Trabajo subcontratado',
+              brandRef: '',
+              qty: p.qty || 1,
+              source: 'compra',
+              subcontract: true,
+              invCode: '',
+              invUnitCost: 0,
+              supplier: known ? known.name : (p.subSupplier || ''),
+              supplierNit: known ? known.nit : '',
+              invoiceNumber: '',
+              status: 'Pendiente',
+              cost: p.rowTotalCost
+            });
+            added++;
+          } else if (!existingDescs.has(descKey)) {
             // Repuesto elegido del inventario en la cotización: entra vinculado a la bodega (propia o consignación)
             const invItem = p.invCode ? invFindItem(p.invCode) : null;
             order.requisition.items.push({
@@ -4643,7 +4790,7 @@ notify pgrst, 'reload schema';</pre>
         if (stockNotes.length) {
           showToast(`Se sincronizaron ${added} repuesto(s). Sin existencias suficientes en bodega: ${stockNotes.join(', ')}. Lo que falta quedó como Compra directa: registra proveedor, factura y costo real.`, 'warning');
         } else {
-          showToast(added > 0 ? `Se sincronizaron ${added} repuesto(s) hacia la requisición.` : 'Los repuestos de la cotización ya estaban en la requisición.', 'success');
+          showToast(added > 0 ? `Se sincronizaron ${added} artículo(s) hacia la requisición.` : 'Los repuestos y subcontratados de la cotización ya estaban en la requisición.', 'success');
         }
       }
 
@@ -4712,11 +4859,17 @@ notify pgrst, 'reload schema';</pre>
             <!-- Tabla de Ítems de Requisición -->
             <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden">
               <div class="px-4 sm:px-5 py-3.5 bg-[#13294B] text-white flex items-center justify-between">
-                <h3 class="font-display font-bold text-sm uppercase">Listado de Repuestos e Insumos Requeridos</h3>
-                <button type="button" id="btnAddReqItem"
-                  class="px-3 py-1.5 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-xs transition">
-                  + Agregar Ítem
-                </button>
+                <h3 class="font-display font-bold text-sm uppercase">Listado de Repuestos, Insumos y Subcontratados</h3>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" id="btnAddReqSub"
+                    class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-display font-bold text-xs transition">
+                    + Trabajo subcontratado
+                  </button>
+                  <button type="button" id="btnAddReqItem"
+                    class="px-3 py-1.5 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-xs transition">
+                    + Agregar Ítem
+                  </button>
+                </div>
               </div>
 
               <div class="overflow-x-auto">
@@ -4756,10 +4909,13 @@ notify pgrst, 'reload schema';</pre>
                             class="w-14 px-1.5 py-1.5 text-center text-xs font-bold border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
                         </td>
                         <td class="px-3 py-2 align-top">
+                          ${it.subcontract ? `
+                          <div class="px-2 py-1.5 text-xs font-semibold rounded-lg bg-[#E8EEF7] text-[#1E3A68] border border-[#C7D4EA]">🔧 Trabajo subcontratado</div>
+                          ` : `
                           <select data-req-item="${idx}" data-req-col="source"
                             class="w-full px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg bg-white focus:ring-2 focus:ring-[#13294B] focus:outline-none">
                             ${REQ_SOURCE_OPTIONS.map(o => `<option value="${o.value}" ${reqSourceOf(it) === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
-                          </select>
+                          </select>`}
                           ${reqSourceOf(it) === 'compra' ? `
                             <div class="mt-1.5 grid grid-cols-2 gap-1.5">
                               <input type="text" data-req-item="${idx}" data-req-col="supplierNit" value="${escapeHTML(it.supplierNit || '')}" placeholder="NIT (sin DV)"
@@ -4769,7 +4925,7 @@ notify pgrst, 'reload schema';</pre>
                               <input type="text" data-req-item="${idx}" data-req-col="invoiceNumber" value="${escapeHTML(it.invoiceNumber || '')}" placeholder="N° factura"
                                 aria-label="Número de factura del artículo ${idx + 1}"
                                 class="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
-                              <input type="text" data-req-item="${idx}" data-req-col="supplier" value="${escapeHTML(it.supplier || '')}" placeholder="Proveedor (elige de la lista o escribe)"
+                              <input type="text" data-req-item="${idx}" data-req-col="supplier" value="${escapeHTML(it.supplier || '')}" placeholder="${it.subcontract ? 'Taller que hace el trabajo (elige o escribe)' : 'Proveedor (elige de la lista o escribe)'}"
                                 list="reqSupplierNameOptions" autocomplete="off"
                                 aria-label="Proveedor del artículo ${idx + 1}"
                                 class="col-span-2 w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
@@ -5011,6 +5167,25 @@ notify pgrst, 'reload schema';</pre>
           renderActiveOrderShell();
         });
 
+        document.getElementById('btnAddReqSub')?.addEventListener('click', () => {
+          order.requisition.items.push({
+            id: 'req_' + Date.now(),
+            description: '',
+            brandRef: '',
+            qty: 1,
+            source: 'compra',
+            subcontract: true,
+            supplier: '',
+            supplierNit: '',
+            invoiceNumber: '',
+            status: 'Pendiente',
+            cost: 0
+          });
+          scheduleSave();
+          renderTabRequisition(mount, order);
+          renderActiveOrderShell();
+          setTimeout(() => mount.querySelector(`[data-req-item="${order.requisition.items.length - 1}"][data-req-col="description"]`)?.focus(), 30);
+        });
         document.getElementById('btnReqImportQuote')?.addEventListener('click', () => syncQuotePartsToRequisition(order));
         document.getElementById('btnReqPreviewDoc')?.addEventListener('click', () => openDocumentPreviewModal('requisition', order));
         document.getElementById('btnReqExportPDF')?.addEventListener('click', () => exportDocumentPDFDirectly('requisition', order));
@@ -5668,7 +5843,7 @@ notify pgrst, 'reload schema';</pre>
       }
       // Fusiona una colección local con su tabla (gana la edición más reciente) y sube lo pendiente
       async function invSyncCollection(cfg) {
-        const st = loadInvStore();
+        const st = cfg.store || loadInvStore();
         if (cfg.deletedKey && st[cfg.deletedKey].length) {
           const dels = [...st[cfg.deletedKey]];
           const { error } = await runWithSessionRetry(() => supabaseClient.from(cfg.table).delete().in(cfg.pkCol, dels));
@@ -7566,6 +7741,1645 @@ notify pgrst, 'reload schema';</pre>
       }
 
       /* =========================================================================
+         12d. MÓDULO DE CAJA: COBROS, PAGOS, CUENTAS, DEUDAS Y ARQUEO
+         -------------------------------------------------------------------------
+         · Dinero disponible en 3 cuentas: caja (efectivo), banco (cuenta de la empresa) y link de pagos
+           (lo cobrado con tarjeta que la pasarela aún no abona al banco).
+         · Cobros a clientes: transferencia → banco · efectivo → caja · tarjeta con link de pagos → link de pagos.
+         · Pagos a proveedores: efectivo (sale de la caja) · transferencia (sale del banco) · tarjeta de crédito
+           (queda deuda con la tarjeta) · crédito proveedor (queda deuda con el proveedor) · aporte de socios
+           (queda por reembolsar al socio). Las deudas se cancelan con "Pagar deuda".
+         · Los movimientos no se borran: se anulan. Se guarda en este equipo y en la tabla "caja_movimientos" de Supabase.
+         ========================================================================= */
+      const CAJA_KEY = 'tumecanico_caja_v1';
+      const CAJA_TABLE = 'caja_movimientos';
+      const CAJA_CONFIG_ID = 'config';
+      const CAJA_MOVE_FIELDS = ['id', 'type', 'date', 'amount', 'method', 'account', 'from', 'to', 'fee', 'target', 'orderId', 'orderLabel',
+        'supplierNit', 'payee', 'partner', 'category', 'concept', 'doc', 'ref', 'note', 'dueDate', 'sourceKey', 'counted', 'expected', 'diff',
+        'denoms', 'cfg', 'voided', 'createdAt', 'updatedAt'];
+      const CAJA_ACCOUNTS = {
+        efectivo: { label: 'Caja (efectivo)', short: 'Caja', icon: '💵' },
+        banco: { label: 'Cuenta bancaria empresa', short: 'Banco', icon: '🏦' },
+        pasarela: { label: 'Link de pagos (por abonar al banco)', short: 'Link de pagos', icon: '💳' }
+      };
+      const CAJA_IN_METHODS = {
+        transferencia: { label: 'Transferencia bancaria', short: 'Transferencia', account: 'banco', icon: '🏦' },
+        efectivo: { label: 'Efectivo', short: 'Efectivo', account: 'efectivo', icon: '💵' },
+        link: { label: 'Tarjeta de crédito (link de pagos)', short: 'Link de pagos', account: 'pasarela', icon: '💳' }
+      };
+      const CAJA_OUT_METHODS = {
+        efectivo: { label: 'Efectivo (sale de la caja)', short: 'Efectivo', account: 'efectivo', icon: '💵' },
+        tarjeta: { label: 'Tarjeta de crédito', short: 'Tarjeta crédito', liab: 'tarjeta', icon: '💳' },
+        credito: { label: 'Crédito proveedor', short: 'Crédito proveedor', liab: 'proveedor', icon: '🧾' },
+        transferencia: { label: 'Transferencia cuenta empresa', short: 'Transferencia', account: 'banco', icon: '🏦' },
+        socio: { label: 'Aporte socios', short: 'Aporte socios', liab: 'socio', icon: '🤝' }
+      };
+      const CAJA_PAY_METHODS = {
+        transferencia: { label: 'Transferencia cuenta empresa', account: 'banco', icon: '🏦' },
+        efectivo: { label: 'Efectivo (de la caja)', account: 'efectivo', icon: '💵' }
+      };
+      const CAJA_CATEGORIES = {
+        repuestos_ot: 'Repuestos / compras para OT', inventario: 'Compra de inventario', consignacion: 'Liquidación de consignación',
+        nomina: 'Nómina y técnicos', arriendo: 'Arriendo', servicios: 'Servicios públicos', herramienta: 'Herramienta y equipo',
+        impuestos: 'Impuestos', comisiones: 'Comisiones y gastos bancarios', otros: 'Otros gastos'
+      };
+      const CAJA_TYPES = {
+        ingreso: { label: 'Cobro / ingreso', short: 'Ingreso', tone: 'green' },
+        egreso: { label: 'Pago / egreso', short: 'Egreso', tone: 'pink' },
+        pago_deuda: { label: 'Pago de deuda', short: 'Pago deuda', tone: 'amber' },
+        traslado: { label: 'Traslado entre cuentas', short: 'Traslado', tone: 'navy' },
+        arqueo: { label: 'Arqueo de caja', short: 'Arqueo', tone: 'slate' },
+        saldo_inicial: { label: 'Saldo inicial', short: 'Saldo inicial', tone: 'navy' }
+      };
+      const CAJA_DENOMS = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
+      let cajaStore = null;
+      let cajaCloudStatus = 'off'; // off | offline | syncing | ok | not-installed | error
+      let cajaSyncTimer = null;
+      let cajaSyncInProgress = false;
+      let cajaSyncAgain = false;
+
+      function normalizeCajaMove(m) {
+        const num = (v) => Math.round(invParseNumber(v));
+        const type = (CAJA_TYPES[m?.type] || m?.type === 'config') ? m.type : 'ingreso';
+        const o = {
+          id: invStr(m?.id), type,
+          date: isValidISO(m?.date) ? m.date : todayISO(),
+          amount: Math.max(0, num(m?.amount)),
+          method: invStr(m?.method), account: invStr(m?.account), from: invStr(m?.from), to: invStr(m?.to),
+          fee: Math.max(0, num(m?.fee)), target: invStr(m?.target),
+          orderId: invStr(m?.orderId), orderLabel: invStr(m?.orderLabel),
+          supplierNit: normalizeNit(m?.supplierNit), payee: invStr(m?.payee), partner: invStr(m?.partner),
+          category: invStr(m?.category), concept: invStr(m?.concept), doc: invStr(m?.doc), ref: invStr(m?.ref), note: invStr(m?.note),
+          dueDate: isValidISO(m?.dueDate) ? m.dueDate : '', sourceKey: invStr(m?.sourceKey),
+          counted: num(m?.counted), expected: num(m?.expected), diff: num(m?.diff),
+          denoms: m?.denoms && typeof m.denoms === 'object' ? m.denoms : null,
+          cfg: m?.cfg && typeof m.cfg === 'object' ? m.cfg : null,
+          voided: Boolean(m?.voided),
+          createdAt: invStr(m?.createdAt), updatedAt: invStr(m?.updatedAt)
+        };
+        if (m?._cloudSyncedAt) o._cloudSyncedAt = m._cloudSyncedAt;
+        return o;
+      }
+      function loadCajaStore() {
+        if (cajaStore) return cajaStore;
+        let raw = null;
+        try { raw = JSON.parse(localStorage.getItem(CAJA_KEY) || 'null'); } catch (_) {}
+        cajaStore = {
+          moves: Array.isArray(raw?.moves) ? raw.moves.map(normalizeCajaMove).filter(m => m.id) : [],
+          dirtyMoves: Array.isArray(raw?.dirtyMoves) ? raw.dirtyMoves.map(String).filter(Boolean) : []
+        };
+        return cajaStore;
+      }
+      function persistCajaStore() {
+        try { localStorage.setItem(CAJA_KEY, JSON.stringify(cajaStore)); }
+        catch (err) {
+          console.error('Error guardando caja:', err);
+          showToast('No se pudo guardar la caja en este equipo (almacenamiento lleno).', 'danger');
+        }
+      }
+      function cajaMarkDirty(id) {
+        const st = loadCajaStore();
+        if (!st.dirtyMoves.includes(id)) st.dirtyMoves.push(id);
+      }
+      function cajaMoves() { return loadCajaStore().moves.filter(m => m.type !== 'config'); }
+      function cajaActiveMoves() { return cajaMoves().filter(m => !m.voided); }
+      function cajaSortMoves(list) {
+        return list.sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt).localeCompare(String(b.createdAt)));
+      }
+      function cajaConfig() {
+        const row = loadCajaStore().moves.find(m => m.id === CAJA_CONFIG_ID);
+        const c = row?.cfg || {};
+        const pct = Number(c.linkFeePct);
+        return {
+          startDate: isValidISO(c.startDate) ? c.startDate : '',
+          partners: Array.isArray(c.partners) ? [...new Set(c.partners.map(invStr).filter(Boolean))] : [],
+          dismissed: Array.isArray(c.dismissed) ? c.dismissed.map(String) : [],
+          linkFeePct: Number.isFinite(pct) && pct >= 0 ? pct : 0
+        };
+      }
+      // Fecha desde la que la caja vigila cobros y pagos (lo anterior se considera ya liquidado)
+      function cajaStartDate() { return cajaConfig().startDate || todayISO(); }
+      function cajaSaveConfig(patch, { silent = false } = {}) {
+        const st = loadCajaStore();
+        const now = new Date().toISOString();
+        const cfg = { ...cajaConfig(), ...patch };
+        let row = st.moves.find(m => m.id === CAJA_CONFIG_ID);
+        if (row) { row.cfg = cfg; row.updatedAt = now; }
+        else { row = normalizeCajaMove({ id: CAJA_CONFIG_ID, type: 'config', cfg, createdAt: now, updatedAt: now }); st.moves.push(row); }
+        cajaMarkDirty(CAJA_CONFIG_ID);
+        if (silent) { persistCajaStore(); scheduleCajaSync(); } else cajaAfterChange();
+      }
+      function cajaAddMove(data) {
+        const st = loadCajaStore();
+        const now = new Date().toISOString();
+        const m = normalizeCajaMove({ ...data, id: data.id || invNewId('caja'), createdAt: now, updatedAt: now });
+        st.moves.push(m);
+        cajaMarkDirty(m.id);
+        cajaAfterChange();
+        return m;
+      }
+      function cajaVoidMove(id) {
+        const m = loadCajaStore().moves.find(x => x.id === id);
+        if (!m || m.voided || m.type === 'config') return false;
+        m.voided = true;
+        m.updatedAt = new Date().toISOString();
+        cajaMarkDirty(id);
+        cajaAfterChange();
+        return true;
+      }
+      function cajaAfterChange() {
+        persistCajaStore();
+        scheduleCajaSync();
+        cajaRefreshViews();
+      }
+
+      /* ---------- Motor: efecto de cada movimiento sobre cuentas y deudas ---------- */
+      // Claves: efectivo | banco | pasarela (dinero) · tarjeta | prov:NIT | socio:Nombre (deudas, positivo = se debe)
+      function cajaEffects(m) {
+        if (!m || m.voided || m.type === 'config') return [];
+        const a = m.amount;
+        switch (m.type) {
+          case 'ingreso': {
+            const acc = CAJA_IN_METHODS[m.method]?.account;
+            return acc ? [{ k: acc, d: a }] : [];
+          }
+          case 'egreso': {
+            const meth = CAJA_OUT_METHODS[m.method];
+            if (!meth) return [];
+            if (meth.account) return [{ k: meth.account, d: -a }];
+            if (meth.liab === 'tarjeta') return [{ k: 'tarjeta', d: a }];
+            if (meth.liab === 'proveedor') return [{ k: 'prov:' + (m.supplierNit || m.payee || 'sin-nit'), d: a }];
+            return [{ k: 'socio:' + (m.partner || 'Sin nombre'), d: a }];
+          }
+          case 'pago_deuda': {
+            const acc = CAJA_PAY_METHODS[m.method]?.account || 'banco';
+            return m.target ? [{ k: acc, d: -a }, { k: m.target, d: -a }] : [{ k: acc, d: -a }];
+          }
+          case 'traslado': return [{ k: m.from, d: -a }, { k: m.to, d: a - m.fee }];
+          case 'saldo_inicial': return [{ k: m.account, d: a }];
+          case 'arqueo': return [{ k: 'efectivo', d: m.diff }];
+        }
+        return [];
+      }
+      function cajaBalances(upTo = '9999-12-31', excludeId = '') {
+        const b = new Map();
+        cajaMoves().forEach(m => {
+          if (m.date > upTo || m.id === excludeId) return;
+          cajaEffects(m).forEach(e => b.set(e.k, (b.get(e.k) || 0) + e.d));
+        });
+        return b;
+      }
+      function cajaKeyLabel(k) {
+        if (CAJA_ACCOUNTS[k]) return CAJA_ACCOUNTS[k].short;
+        if (k === 'tarjeta') return 'Deuda tarjeta de crédito';
+        if (k.startsWith('prov:')) return `Deuda con ${cajaPayeeName(k.slice(5))}`;
+        if (k.startsWith('socio:')) return `Por reembolsar a ${k.slice(6)}`;
+        return k;
+      }
+      // Nombre del proveedor: directorio → nombre escrito en la compra o el pago → NIT
+      function cajaSupplierLabel(nit, fallback = '') {
+        const key = normalizeNit(nit);
+        if (!key) return fallback || 'Sin proveedor';
+        const dirName = findSupplierByNit(key)?.name;
+        if (dirName) return dirName;
+        if (fallback) return `${fallback} (NIT ${key})`;
+        const named = loadCajaStore().moves.find(m => m.supplierNit === key && m.payee);
+        return named ? `${named.payee} (NIT ${key})` : `NIT ${key}`;
+      }
+      function cajaPayeeName(nitOrName) {
+        const nit = normalizeNit(nitOrName);
+        if (nit && nit === String(nitOrName)) return cajaSupplierLabel(nit);
+        return nitOrName || 'Sin proveedor';
+      }
+      function cajaMovePayee(m) {
+        if (m.supplierNit) return cajaSupplierLabel(m.supplierNit, m.payee);
+        return m.payee || '';
+      }
+      // Texto corto del efecto: "Banco +$100.000 · Deuda tarjeta −$50.000"
+      function cajaEffectsHTML(m) {
+        const eff = cajaEffects(m);
+        if (!eff.length) return '<span class="text-slate-400">—</span>';
+        return eff.map(e => `<span class="whitespace-nowrap ${CAJA_ACCOUNTS[e.k] ? (e.d >= 0 ? 'text-[#006c10]' : 'text-[#C2185B]') : 'text-amber-800'}">${escapeHTML(cajaKeyLabel(e.k))} <b>${e.d >= 0 ? '+' : '−'}${formatCOP(Math.abs(e.d))}</b></span>`).join('<br>');
+      }
+
+      /* ---------- Cuentas por cobrar (cartera de clientes por OT) ---------- */
+      function cajaOrderLabel(o) {
+        return `${o.orderNumber}${o.vehicle?.plate ? ' · ' + String(o.vehicle.plate).toUpperCase() : ''}`;
+      }
+      function cajaPaymentsByOrder() {
+        const map = new Map();
+        cajaActiveMoves().forEach(m => {
+          if (m.type !== 'ingreso' || !m.orderId) return;
+          const g = map.get(m.orderId) || { paid: 0, list: [] };
+          g.paid += m.amount;
+          g.list.push(m);
+          map.set(m.orderId, g);
+        });
+        map.forEach(g => cajaSortMoves(g.list));
+        return map;
+      }
+      function cajaOrderStatus(o, pays = cajaPaymentsByOrder()) {
+        const total = Math.round(computeOrderFinancials(o).grandTotalSale);
+        const p = pays.get(o.id);
+        const paid = p?.paid || 0;
+        return { o, total, paid, pending: total - paid, list: p?.list || [], delivered: o.status === 'Entregada', date: revenueDateOf(o) || o.dateIn || '' };
+      }
+      // OT aprobadas que la caja vigila: en proceso, entregadas desde el inicio de la caja o con pagos registrados
+      function cajaReceivables() {
+        const start = cajaStartDate();
+        const dismissed = new Set(cajaConfig().dismissed);
+        const pays = cajaPaymentsByOrder();
+        return (state.orders || [])
+          .filter(o => !o._isSample && isQuoteApproved(o))
+          .map(o => cajaOrderStatus(o, pays))
+          .filter(r => r.list.length || (!dismissed.has('ot:' + r.o.id) && (!r.delivered || r.date >= start)));
+      }
+
+      /* ---------- Cuentas por pagar: compras ya registradas en la app que falta pagar ---------- */
+      function cajaPaidBySource() {
+        const map = new Map();
+        cajaActiveMoves().forEach(m => { if (m.type === 'egreso' && m.sourceKey) map.set(m.sourceKey, (map.get(m.sourceKey) || 0) + m.amount); });
+        return map;
+      }
+      function cajaPayables() {
+        const start = cajaStartDate();
+        const paid = cajaPaidBySource();
+        const dismissed = new Set(cajaConfig().dismissed);
+        const out = [];
+        // 1) Compras directas en las requisiciones de las OT (agrupadas por proveedor y factura)
+        (state.orders || []).forEach(o => {
+          if (o._isSample) return;
+          const req = o.requisition || {};
+          const date = isValidISO(req.date) ? req.date : (isValidISO(o.dateIn) ? o.dateIn : todayISO());
+          if (date < start) return;
+          const groups = new Map();
+          (req.items || []).forEach(it => {
+            if (reqSourceOf(it) !== 'compra') return;
+            const cost = Math.round(Math.max(0, parseNum(it.cost)));
+            if (!cost) return;
+            const nit = normalizeNit(it.supplierNit);
+            const doc = invStr(it.invoiceNumber);
+            const key = `req:${o.id}:${nit || invStr(it.supplier).toLowerCase()}:${doc.toLowerCase()}`;
+            const g = groups.get(key) || { key, kind: 'req', category: 'repuestos_ot', date, orderId: o.id, orderLabel: cajaOrderLabel(o), nit, payee: invStr(it.supplier), doc, total: 0, items: [] };
+            g.total += cost;
+            g.items.push(it.description || 'Artículo');
+            groups.set(key, g);
+          });
+          groups.forEach(g => out.push(g));
+        });
+        // 2) Liquidaciones de consignación registradas en el inventario
+        loadInvStore().moves.filter(m => m.type === 'liquidacion' && !m.voided && m.date >= start).forEach(m => {
+          out.push({ key: 'liq:' + m.id, kind: 'liq', category: 'consignacion', date: m.date, orderId: '', orderLabel: '', nit: m.supplierNit, payee: '', doc: m.doc,
+            total: Math.round(m.total), items: [`Liquidación de consignación ${rangeLabel(m.from, m.to)}`] });
+        });
+        // 3) Entradas por compra de inventario propio (agrupadas por fecha y documento)
+        const invGroups = new Map();
+        loadInvStore().moves.filter(m => m.type === 'entrada_compra' && !m.voided && m.date >= start).forEach(m => {
+          const key = `inv:${m.date}:${(m.doc || m.id).toLowerCase()}`;
+          const g = invGroups.get(key) || { key, kind: 'inv', category: 'inventario', date: m.date, orderId: '', orderLabel: '', nit: m.supplierNit, payee: '', doc: m.doc, total: 0, items: [] };
+          g.total += Math.round(Math.abs(m.qty) * m.unitCost);
+          g.items.push(invFindItem(m.code)?.name || m.code);
+          invGroups.set(key, g);
+        });
+        invGroups.forEach(g => out.push(g));
+        return out
+          .map(g => ({ ...g, paid: paid.get(g.key) || 0, pending: g.total - (paid.get(g.key) || 0) }))
+          .filter(g => g.pending >= 1 && !dismissed.has(g.key))
+          .sort((a, b) => a.date.localeCompare(b.date));
+      }
+      const CAJA_PAYABLE_KIND = { req: 'Compra para OT', liq: 'Consignación', inv: 'Compra inventario' };
+
+      /* ---------- Deudas: tarjeta, proveedores a crédito y socios ---------- */
+      function cajaDebts(b = cajaBalances()) {
+        const prov = [], socios = [];
+        b.forEach((v, k) => {
+          if (Math.abs(v) < 1) return;
+          if (k.startsWith('prov:')) prov.push({ key: k, nit: k.slice(5), name: cajaPayeeName(k.slice(5)), amount: v });
+          else if (k.startsWith('socio:')) socios.push({ key: k, name: k.slice(6), amount: v });
+        });
+        prov.sort((a, b2) => b2.amount - a.amount);
+        socios.sort((a, b2) => b2.amount - a.amount);
+        return {
+          tarjeta: b.get('tarjeta') || 0,
+          prov, socios,
+          provTotal: prov.reduce((s, x) => s + x.amount, 0),
+          sociosTotal: socios.reduce((s, x) => s + x.amount, 0)
+        };
+      }
+      // Facturas a crédito aún abiertas de un proveedor (los pagos se aplican primero a las más antiguas)
+      function cajaOpenCreditInvoices(key) {
+        const moves = cajaSortMoves(cajaActiveMoves());
+        let paid = moves.filter(m => m.type === 'pago_deuda' && m.target === key).reduce((s, m) => s + m.amount, 0);
+        const open = [];
+        moves.filter(m => m.type === 'egreso' && m.method === 'credito' && ('prov:' + (m.supplierNit || m.payee || 'sin-nit')) === key).forEach(m => {
+          const use = Math.min(paid, m.amount);
+          paid -= use;
+          if (m.amount - use >= 1) open.push({ m, pending: m.amount - use, overdue: Boolean(m.dueDate && m.dueDate < todayISO()) });
+        });
+        return open;
+      }
+      function cajaOverdueInvoices(debts = cajaDebts()) {
+        return debts.prov.flatMap(p => cajaOpenCreditInvoices(p.key).filter(x => x.overdue).map(x => ({ ...x, name: p.name })));
+      }
+
+      /* ---------- Resumen de un período ---------- */
+      function cajaPeriodRange() {
+        const t = todayISO();
+        switch (cajaUI.period) {
+          case 'today': return [t, t];
+          case 'week': { const d = dateFromISO(t); const dow = (d.getDay() + 6) % 7; return [invAddDays(t, -dow), t]; }
+          case 'custom': {
+            const from = isValidISO(cajaUI.from) ? cajaUI.from : t.slice(0, 8) + '01';
+            const to = isValidISO(cajaUI.to) ? cajaUI.to : t;
+            return from <= to ? [from, to] : [to, from];
+          }
+          default: return [t.slice(0, 8) + '01', t];
+        }
+      }
+      function cajaPeriodSummary(from, to) {
+        const acc = {};
+        Object.keys(CAJA_ACCOUNTS).forEach(k => { acc[k] = { open: 0, in: 0, out: 0 }; });
+        const inBy = Object.fromEntries(Object.keys(CAJA_IN_METHODS).map(k => [k, 0]));
+        const outBy = Object.fromEntries(Object.keys(CAJA_OUT_METHODS).map(k => [k, 0]));
+        const cat = {};
+        let debtPaid = 0, fees = 0, cashDiff = 0, inOT = 0, inOther = 0;
+        cajaActiveMoves().forEach(m => {
+          cajaEffects(m).forEach(e => {
+            const a = acc[e.k];
+            if (!a) return;
+            if (m.date < from) a.open += e.d;
+            else if (m.date <= to && m.type !== 'saldo_inicial') { if (e.d >= 0) a.in += e.d; else a.out -= e.d; }
+            else if (m.date <= to) a.open += e.d; // un saldo inicial dentro del período se toma como apertura
+          });
+          if (m.date < from || m.date > to) return;
+          if (m.type === 'ingreso') {
+            if (inBy[m.method] !== undefined) inBy[m.method] += m.amount;
+            if (m.orderId) inOT += m.amount; else inOther += m.amount;
+          } else if (m.type === 'egreso') {
+            if (outBy[m.method] !== undefined) outBy[m.method] += m.amount;
+            const c = CAJA_CATEGORIES[m.category] ? m.category : 'otros';
+            cat[c] = (cat[c] || 0) + m.amount;
+          } else if (m.type === 'pago_deuda') debtPaid += m.amount;
+          else if (m.type === 'traslado') fees += m.fee;
+          else if (m.type === 'arqueo') cashDiff += m.diff;
+        });
+        if (fees) cat.comisiones = (cat.comisiones || 0) + fees;
+        const totalIn = Object.values(inBy).reduce((s, v) => s + v, 0);
+        const totalOut = Object.values(outBy).reduce((s, v) => s + v, 0);
+        // Salida real de dinero: pagos en efectivo o transferencia + abonos a deudas + comisiones
+        const cashOut = outBy.efectivo + outBy.transferencia + debtPaid + fees;
+        return { acc, inBy, outBy, cat, debtPaid, fees, cashDiff, inOT, inOther, totalIn, totalOut, cashOut };
+      }
+
+      /* ---------- Sincronización con Supabase ---------- */
+      function scheduleCajaSync(delay = 900) {
+        if (!state.cloud.connected || !supabaseClient) return;
+        clearTimeout(cajaSyncTimer);
+        cajaSyncTimer = setTimeout(() => syncCajaWithCloud(), delay);
+      }
+      async function syncCajaWithCloud() {
+        if (!state.cloud.connected || !supabaseClient) {
+          cajaCloudStatus = state.cloud.configured ? 'offline' : 'off';
+          cajaRefreshCloudNote();
+          return false;
+        }
+        if (cajaSyncInProgress) { cajaSyncAgain = true; return false; }
+        cajaSyncInProgress = true;
+        cajaCloudStatus = 'syncing';
+        cajaRefreshCloudNote();
+        try {
+          await invSyncCollection({
+            store: loadCajaStore(), table: CAJA_TABLE, pkCol: 'id', key: 'id', listKey: 'moves', dirtyKey: 'dirtyMoves', deletedKey: null,
+            normalize: normalizeCajaMove, valid: m => Boolean(m.id),
+            toRow: m => ({ id: m.id, fecha: m.date, tipo: m.type, data: invPick(m, CAJA_MOVE_FIELDS), updated_at: m.updatedAt || new Date().toISOString() })
+          });
+          cajaCloudStatus = 'ok';
+          return true;
+        } catch (err) {
+          console.error('Supabase (caja):', err);
+          cajaCloudStatus = isAdminNotInstalledError(err) ? 'not-installed' : 'error';
+          return false;
+        } finally {
+          persistCajaStore();
+          cajaSyncInProgress = false;
+          cajaRefreshViews({ fromSync: true });
+          if (cajaSyncAgain) { cajaSyncAgain = false; scheduleCajaSync(300); }
+        }
+      }
+      function cajaCloudNoteHTML() {
+        const base = 'flex flex-wrap items-center gap-2 text-xs rounded-xl px-3 py-2 border';
+        switch (cajaCloudStatus) {
+          case 'ok': return `<div class="${base} text-[#006c10] bg-emerald-50 border-emerald-200">☁️ Caja sincronizada: todos los equipos del taller ven los mismos saldos.</div>`;
+          case 'syncing': return `<div class="${base} text-slate-600 bg-slate-50 border-slate-200">☁️ Sincronizando caja con la nube…</div>`;
+          case 'not-installed': return `<div class="${base} text-amber-900 bg-amber-50 border-amber-200">⚠️ Falta la tabla <b>caja_movimientos</b> en Supabase: la caja se guarda solo en este equipo. Ejecuta el SQL actualizado (Conectar/Revisar Nube → SQL de instalación) y vuelve a abrir la caja.
+              <button type="button" data-caja-act="copy-sql" class="underline font-semibold">Copiar SQL</button></div>`;
+          case 'error': return `<div class="${base} text-amber-900 bg-amber-50 border-amber-200">⚠️ No se pudo sincronizar la caja. Los cambios quedan en este equipo y se subirán al reconectar.</div>`;
+          case 'offline': return `<div class="${base} text-slate-600 bg-slate-50 border-slate-200">Sin sesión en la nube: la caja se guarda en este equipo y se subirá al iniciar sesión.</div>`;
+          default: return `<div class="${base} text-slate-600 bg-slate-50 border-slate-200">Modo local: la caja se guarda en este equipo.</div>`;
+        }
+      }
+      function cajaRefreshCloudNote() {
+        const el = document.getElementById('cajaCloudNote');
+        if (el) el.innerHTML = cajaCloudNoteHTML();
+      }
+
+      /* ---------- Estado de la ventana ---------- */
+      const CAJA_TABS = [
+        { id: 'resumen', label: '📊 Resumen' },
+        { id: 'movimientos', label: '➕ Registrar y movimientos' },
+        { id: 'cobrar', label: '📥 Por cobrar' },
+        { id: 'pagar', label: '📤 Por pagar y deudas' },
+        { id: 'arqueo', label: '🔢 Arqueo de caja' },
+        { id: 'config', label: '⚙️ Configuración' }
+      ];
+      const CAJA_FORM_KINDS = [
+        { id: 'ingreso', label: '⬇️ Cobro / ingreso' },
+        { id: 'egreso', label: '⬆️ Pago / egreso' },
+        { id: 'pago_deuda', label: '🧾 Pagar una deuda' },
+        { id: 'traslado', label: '🔁 Traslado entre cuentas' }
+      ];
+      function cajaDefaultDraft(kind) {
+        const date = todayISO();
+        switch (kind) {
+          case 'egreso': return { date, method: 'efectivo', amount: '', supplierNit: '', payee: '', category: 'repuestos_ot', concept: '', doc: '', orderId: '', partner: '', dueDate: '', sourceKey: '', note: '' };
+          case 'pago_deuda': return { date, target: '', method: 'transferencia', amount: '', ref: '', note: '' };
+          case 'traslado': return { date, from: 'efectivo', to: 'banco', amount: '', fee: '', note: '' };
+          default: return { date, method: 'transferencia', amount: '', orderId: '', concept: '', ref: '', note: '' };
+        }
+      }
+      const cajaUI = {
+        open: false, tab: 'resumen', returnFocus: null, lockDirty: false, lockCheck: '',
+        period: 'month', from: '', to: '',
+        kind: 'ingreso', drafts: {},
+        mov: { q: '', type: 'all', account: 'all', from: '', to: '' },
+        cnt: { denoms: {}, other: '', note: '' },
+        startDraft: '',
+        operator: false // modo registro: cobros y pagos sin contraseña, sin ver saldos ni anular
+      };
+      // Lo que puede registrar quien opera la plataforma sin la contraseña del Panel Admin
+      const CAJA_OPERATOR_KINDS = ['ingreso', 'egreso'];
+      const CAJA_OPERATOR_ACTS = ['close', 'open-admin', 'operator-on', 'operator-off', 'kind', 'set', 'clear-form'];
+      function cajaDraft(kind = cajaUI.kind) {
+        if (!cajaUI.drafts[kind]) cajaUI.drafts[kind] = cajaDefaultDraft(kind);
+        return cajaUI.drafts[kind];
+      }
+
+      function cajaPendingDeliveredCount() {
+        return cajaReceivables().filter(r => r.delivered && r.pending >= 1).length;
+      }
+      function updateCajaHeaderBadge() {
+        const badge = document.getElementById('cajaAlertBadge');
+        if (!badge) return;
+        let n = 0;
+        try { n = cajaPendingDeliveredCount(); } catch (_) { n = 0; }
+        badge.textContent = n > 99 ? '99+' : String(n);
+        badge.classList.toggle('hidden', !n);
+        const btn = document.getElementById('btnOpenCaja');
+        if (btn) btn.title = n ? `Caja: ${n} OT entregada(s) con saldo pendiente de cobro` : 'Caja: cobros, pagos, saldos y arqueo';
+      }
+      function cajaRefreshViews({ fromSync = false } = {}) {
+        updateCajaHeaderBadge();
+        const order = getActiveOrder();
+        if (order) cajaRefreshOrderCard(order);
+        if (!cajaUI.open) return;
+        const ae = document.activeElement;
+        const typing = ae && document.getElementById('cajaPanel')?.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+        if (fromSync && typing) { cajaRefreshCloudNote(); return; }
+        renderCajaPanel();
+      }
+
+      function ensureCajaPanel() {
+        let panel = document.getElementById('cajaPanel');
+        if (panel) return panel;
+        panel = document.createElement('div');
+        panel.id = 'cajaPanel';
+        panel.className = 'fixed inset-0 z-[45] hidden flex-col bg-[#F4F6F9] overflow-hidden';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
+        panel.setAttribute('aria-labelledby', 'cajaPanelTitle');
+        panel.innerHTML = `
+          <div class="shrink-0 bg-[#13294B] text-white border-b-4 border-[#EB3C7D] shadow-md">
+            <div class="max-w-[1500px] mx-auto px-3 sm:px-5 pt-3 pb-2 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id="cajaPanelTitle" class="font-display font-bold text-base sm:text-lg">💰 Caja del taller</h2>
+                <p class="text-[11px] text-slate-300">Cobros a clientes, pagos a proveedores, saldos por cuenta, deudas y arqueo</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" id="cajaLockBtn" data-caja-act="lock" title="Bloquear caja, inventario y Panel Admin"
+                  class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold border border-white/15">🔒 Bloquear</button>
+                <button type="button" data-caja-act="close" aria-label="Cerrar caja"
+                  class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold border border-white/15">✕ Cerrar</button>
+              </div>
+            </div>
+            <div id="cajaTabs" role="tablist" aria-label="Secciones de la caja" class="max-w-[1500px] mx-auto px-3 sm:px-5 flex gap-1 overflow-x-auto"></div>
+          </div>
+          <div id="cajaScroller" class="flex-1 overflow-y-auto">
+            <div id="cajaBody" class="max-w-[1500px] mx-auto p-3 sm:p-5 space-y-4"></div>
+          </div>`;
+        document.body.appendChild(panel);
+        panel.addEventListener('click', cajaHandleClick);
+        panel.addEventListener('input', cajaHandleInput);
+        panel.addEventListener('change', cajaHandleChange);
+        panel.addEventListener('submit', cajaHandleSubmit);
+        panel.addEventListener('pointerdown', () => touchAdminSession());
+        panel.addEventListener('keydown', (e) => {
+          touchAdminSession();
+          if (e.key === 'Escape' && !document.getElementById('confirmModal')?.classList.contains('flex')) closeCajaPanel();
+        });
+        return panel;
+      }
+      // opts: { tab, kind, draft } → abre una sección y, si se indica, deja listo un formulario
+      function openCajaPanel(opts = {}) {
+        const panel = ensureCajaPanel();
+        if (!cajaConfig().startDate) cajaSaveConfig({ startDate: todayISO() }, { silent: true });
+        cajaUI.open = true;
+        cajaUI.operator = Boolean(opts.operator);
+        if (opts.tab) cajaUI.tab = opts.tab;
+        if (opts.kind) {
+          cajaUI.kind = opts.kind;
+          cajaUI.drafts[opts.kind] = { ...cajaDefaultDraft(opts.kind), ...(opts.draft || {}) };
+          cajaUI.tab = 'movimientos';
+        }
+        cajaUI.returnFocus = document.activeElement;
+        cajaUI.lockDirty = true;
+        renderCajaPanel();
+        panel.classList.remove('hidden');
+        panel.classList.add('flex');
+        document.getElementById('cajaScroller')?.scrollTo(0, 0);
+        if (!admin.unlocked) {
+          if (cajaUI.operator) setTimeout(() => panel.querySelector('#cajaMoveForm [name="amount"]')?.focus(), 40);
+          else cajaRefreshLockFromCloud();
+          return;
+        }
+        touchAdminSession();
+        setTimeout(() => (opts.kind ? panel.querySelector('#cajaMoveForm [name="amount"]') : panel.querySelector('[data-caja-tab][aria-selected="true"]'))?.focus(), 40);
+        if (state.cloud.connected) syncCajaWithCloud();
+      }
+      function closeCajaPanel() {
+        const panel = document.getElementById('cajaPanel');
+        if (!panel) return;
+        panel.classList.add('hidden');
+        panel.classList.remove('flex');
+        cajaUI.open = false;
+        const order = getActiveOrder();
+        if (order) cajaRefreshOrderCard(order);
+        cajaUI.returnFocus?.focus?.();
+      }
+      function cajaOpenOrder(orderId) {
+        const o = state.orders.find(x => x.id === orderId);
+        if (!o) { showToast('Esa orden ya no existe.', 'warning'); return; }
+        state.activeOrderId = o.id;
+        state.activeTab = isQuoteApproved(o) ? 'os' : 'quote';
+        cajaUI.returnFocus = null;
+        closeCajaPanel();
+        saveToStorageImmediate(true);
+        renderAll();
+      }
+
+      function renderCajaPanel() {
+        const body = document.getElementById('cajaBody');
+        const nav = document.getElementById('cajaTabs');
+        if (!body || !nav) return;
+        const unlocked = invIsUnlocked();
+        document.getElementById('cajaLockBtn')?.classList.toggle('hidden', !unlocked);
+        if (!unlocked) { if (cajaUI.operator) cajaRenderOperator(); else cajaRenderLock(); return; }
+        nav.innerHTML = CAJA_TABS.map(t => `
+          <button type="button" role="tab" aria-selected="${cajaUI.tab === t.id}" data-caja-tab="${t.id}"
+            class="px-3.5 py-2 rounded-t-xl text-xs font-display font-bold whitespace-nowrap transition ${cajaUI.tab === t.id ? 'bg-[#F4F6F9] text-[#13294B]' : 'text-slate-200 hover:bg-white/10'}">${t.label}</button>`).join('');
+        let html = '';
+        switch (cajaUI.tab) {
+          case 'movimientos': html = cajaRenderMovimientos(); break;
+          case 'cobrar': html = cajaRenderCobrar(); break;
+          case 'pagar': html = cajaRenderPagar(); break;
+          case 'arqueo': html = cajaRenderArqueo(); break;
+          case 'config': html = cajaRenderConfig(); break;
+          default: html = cajaRenderResumen();
+        }
+        body.innerHTML = `<div id="cajaCloudNote">${cajaCloudNoteHTML()}</div>${html}`;
+        updateCajaHeaderBadge();
+      }
+      function cajaRerenderKeepFocus(el) {
+        const id = el?.id;
+        const pos = el?.selectionStart;
+        renderCajaPanel();
+        if (!id) return;
+        const again = document.getElementById(id);
+        again?.focus();
+        try { if (pos != null) again.setSelectionRange(pos, pos); } catch (_) {}
+      }
+
+      /* ---------- Modo registro: quien opera la plataforma registra cobros y pagos sin contraseña ---------- */
+      function cajaRenderOperator() {
+        const body = document.getElementById('cajaBody');
+        const nav = document.getElementById('cajaTabs');
+        nav.innerHTML = '<div class="px-3.5 py-2 text-xs font-display font-bold text-slate-200">✍️ Modo registro · sin contraseña</div>';
+        if (!CAJA_OPERATOR_KINDS.includes(cajaUI.kind)) cajaUI.kind = 'ingreso';
+        const today = todayISO();
+        const list = cajaSortMoves(cajaMoves().filter(m => m.date === today && CAJA_OPERATOR_KINDS.includes(m.type))).reverse();
+        body.innerHTML = `
+          <div id="cajaCloudNote">${cajaCloudNoteHTML()}</div>
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs border bg-sky-50 border-sky-200 text-sky-900">
+            <span>✍️ Aquí registras <b>cobros a clientes</b> y <b>pagos a proveedores o gastos</b>. Los saldos, la cartera, las deudas, el arqueo y las anulaciones son del administrador: si te equivocas en un registro, pídele que lo anule.</span>
+            <button type="button" data-caja-act="operator-off" class="${INV_BTN_GHOST}">🔑 Entrar como administrador</button>
+          </div>
+          ${cajaFormHTML()}
+          ${card('Registrado hoy', `Cobros y pagos del ${formatDateES(today)} en todos los equipos`, list.length ? `
+            <div class="overflow-x-auto"><table class="w-full text-xs min-w-[640px]">
+              <thead class="text-[10.5px] uppercase text-slate-500"><tr><th class="px-2 py-1.5 text-left">Tipo</th><th class="px-2 py-1.5 text-left">Detalle</th><th class="px-2 py-1.5 text-left">Medio / forma de pago</th><th class="px-2 py-1.5 text-right">Valor</th></tr></thead>
+              <tbody>${list.map(m => `<tr class="border-t border-slate-100 ${m.voided ? 'opacity-50 line-through' : ''}">
+                <td class="px-2 py-1.5">${cajaTypeBadge(m)}${m.voided ? '<div class="text-[10px] font-bold text-red-700">ANULADO</div>' : ''}</td>
+                <td class="px-2 py-1.5 font-semibold text-[#13294B]">${escapeHTML(cajaMoveDetail(m))}${m.ref ? `<div class="text-[11px] font-normal text-slate-500">Ref. ${escapeHTML(m.ref)}</div>` : ''}</td>
+                <td class="px-2 py-1.5">${escapeHTML(cajaMethodText(m))}</td>
+                <td class="px-2 py-1.5 text-right font-bold whitespace-nowrap ${m.type === 'ingreso' ? 'text-[#006c10]' : 'text-[#C2185B]'}">${m.type === 'ingreso' ? '+' : '−'}${formatCOP(m.amount)}</td></tr>`).join('')}</tbody>
+            </table></div>` : '<p class="text-xs text-slate-400 py-3">Aún no hay cobros ni pagos registrados hoy.</p>')}`;
+      }
+
+      /* ---------- Acceso: misma contraseña y sesión del Panel Admin ---------- */
+      function cajaRenderLock() {
+        const body = document.getElementById('cajaBody');
+        const nav = document.getElementById('cajaTabs');
+        nav.innerHTML = '';
+        if (document.getElementById('cajaLockForm') && !cajaUI.lockDirty) return;
+        cajaUI.lockDirty = false;
+        const hasPwd = Boolean(getAdminAuth());
+        const st = cajaUI.lockCheck;
+        const blockedNote = st === 'checking'
+          ? '<p class="text-[11px] rounded-lg px-3 py-2 bg-[#F4F6F9] border border-[#E9ECEF] text-slate-600">⏳ Verificando permisos en Supabase...</p>'
+          : st === 'not-admin'
+            ? `<p class="text-[11px] rounded-lg px-3 py-2 bg-red-50 border border-red-100 text-[#dc3c3d] font-semibold">⛔ El usuario <b>${escapeHTML(state.cloud.user?.email || '')}</b> no está autorizado para el panel administrativo ni la caja.</p>`
+            : '';
+        const blocked = st === 'checking' || st === 'not-admin';
+        body.innerHTML = `
+          <div class="max-w-sm mx-auto mt-6 sm:mt-14 bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-6 space-y-4 text-center">
+            <div class="text-4xl" aria-hidden="true">🔒</div>
+            <div>
+              <h3 class="font-display font-bold text-lg text-[#13294B]">Caja protegida</h3>
+              <p class="text-xs text-slate-500 mt-1">${hasPwd
+                ? 'Usa la contraseña del Panel Admin. Al entrar quedan abiertos la caja, el inventario y el panel hasta que se bloqueen o pasen 30 minutos sin uso.'
+                : 'Aún no hay contraseña del Panel Admin en este equipo. Créala primero en el Panel Admin y con esa misma entras aquí.'}</p>
+            </div>
+            ${blockedNote}
+            ${hasPwd ? `
+              <form id="cajaLockForm" class="space-y-3 text-left" autocomplete="on">
+                <input type="text" name="username" value="admin" autocomplete="username" class="hidden" tabindex="-1" aria-hidden="true" />
+                <label class="block"><span class="${INV_LABEL}">Contraseña</span>
+                  <input id="cajaLockPwd" name="pwd" type="password" required autocomplete="current-password" placeholder="••••••••" ${blocked ? 'disabled' : ''} class="${INV_INPUT}" /></label>
+                <p id="cajaLockError" class="hidden text-xs font-semibold text-[#dc3c3d]" role="alert"></p>
+                <button id="cajaLockSubmit" type="submit" ${blocked ? 'disabled' : ''} class="${INV_BTN_PRIMARY} w-full justify-center disabled:opacity-50">Entrar a la caja</button>
+              </form>`
+              : `<button type="button" data-caja-act="open-admin" class="${INV_BTN_NAVY} w-full justify-center">Ir al Panel Admin a crear la contraseña</button>`}
+          </div>
+          <div class="max-w-sm mx-auto bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-5 space-y-2 text-center">
+            <p class="text-xs text-slate-600"><b class="text-[#13294B]">¿Solo vas a registrar un cobro o un pago?</b><br>No necesitas contraseña: el registro queda en la caja y el administrador lo ve en los saldos.</p>
+            <button type="button" data-caja-act="operator-on" class="${INV_BTN_NAVY} w-full justify-center">✍️ Registrar cobro o pago sin contraseña</button>
+          </div>`;
+        if (hasPwd && !blocked) setTimeout(() => document.getElementById('cajaLockPwd')?.focus(), 40);
+      }
+      function cajaRefreshLockFromCloud() {
+        if (!state.cloud.connected || cajaUI.lockCheck === 'checking') return;
+        cajaUI.lockCheck = 'checking'; cajaUI.lockDirty = true;
+        renderCajaPanel();
+        syncAdminFromCloud().finally(() => {
+          cajaUI.lockCheck = admin.cloud.status === 'not-admin' ? 'not-admin' : '';
+          cajaUI.lockDirty = true;
+          if (cajaUI.open && !admin.unlocked) renderCajaPanel();
+        });
+      }
+      async function cajaSubmitLock(form) {
+        const errEl = document.getElementById('cajaLockError');
+        const setErr = (m) => { if (errEl) { errEl.textContent = m; errEl.classList.toggle('hidden', !m); } };
+        if (!window.crypto?.subtle) { setErr('Este navegador no permite el cifrado seguro (abre la app desde https:// o desde el archivo local en Chrome/Edge).'); return; }
+        if (cajaUI.lockCheck) return;
+        const now = Date.now();
+        if (admin.lockedUntil > now) { setErr(`Demasiados intentos. Espera ${Math.ceil((admin.lockedUntil - now) / 1000)} segundos.`); return; }
+        const input = form.elements.pwd;
+        const btn = document.getElementById('cajaLockSubmit');
+        if (btn) btn.disabled = true;
+        try {
+          const ok = await verifyAdminPassword(input.value || '');
+          if (!ok) {
+            admin.failedAttempts += 1;
+            if (admin.failedAttempts >= 5) {
+              admin.lockedUntil = Date.now() + 30000;
+              admin.failedAttempts = 0;
+              setErr('Contraseña incorrecta. Bloqueado por 30 segundos.');
+            } else setErr('Contraseña incorrecta.');
+            input.value = ''; input.focus();
+            return;
+          }
+          admin.failedAttempts = 0;
+          startAdminSession();
+          renderCajaPanel();
+          setTimeout(() => (cajaUI.tab === 'movimientos' ? document.querySelector('#cajaMoveForm [name="amount"]') : document.querySelector('#cajaPanel [data-caja-tab][aria-selected="true"]'))?.focus(), 30);
+          if (state.cloud.connected) syncCajaWithCloud();
+        } catch (err) {
+          console.error('Error en acceso a la caja:', err);
+          setErr('No se pudo verificar la contraseña en este navegador.');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      /* ---------- Piezas visuales ---------- */
+      function cajaTypeBadge(m) {
+        const t = CAJA_TYPES[m.type] || { short: m.type, tone: 'slate' };
+        return `<span class="inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold whitespace-nowrap ${INV_TONES[t.tone] || INV_TONES.slate}">${escapeHTML(t.short)}</span>`;
+      }
+      function cajaMethodText(m) {
+        if (m.type === 'ingreso') return CAJA_IN_METHODS[m.method]?.label || m.method;
+        if (m.type === 'egreso') return CAJA_OUT_METHODS[m.method]?.label || m.method;
+        if (m.type === 'pago_deuda') return CAJA_PAY_METHODS[m.method]?.label || m.method;
+        if (m.type === 'traslado') return `${CAJA_ACCOUNTS[m.from]?.short || m.from} → ${CAJA_ACCOUNTS[m.to]?.short || m.to}`;
+        if (m.type === 'saldo_inicial') return CAJA_ACCOUNTS[m.account]?.label || (m.account === 'tarjeta' ? 'Deuda tarjeta de crédito' : m.account);
+        if (m.type === 'arqueo') return 'Caja (efectivo)';
+        return '';
+      }
+      function cajaMoveDetail(m) {
+        switch (m.type) {
+          case 'ingreso': return m.orderId ? `Cobro ${m.orderLabel || 'OT'}${m.concept ? ' · ' + m.concept : ''}` : (m.concept || 'Otro ingreso');
+          case 'egreso': return [m.concept || CAJA_CATEGORIES[m.category] || 'Pago', cajaMovePayee(m), m.partner && m.method === 'socio' ? `pagó ${m.partner}` : ''].filter(Boolean).join(' · ');
+          case 'pago_deuda': return `Abono a ${cajaKeyLabel(m.target).replace(/^Deuda con /, '').replace(/^Deuda /, '').replace(/^Por reembolsar a /, 'reembolso a ')}`;
+          case 'traslado': return m.fee ? `Traslado · comisión/retención ${formatCOP(m.fee)}` : 'Traslado entre cuentas';
+          case 'arqueo': return `Arqueo: contado ${formatCOP(m.counted)} vs sistema ${formatCOP(m.expected)} · ${m.diff === 0 ? 'cuadró' : (m.diff > 0 ? 'sobrante ' : 'faltante ') + formatCOP(Math.abs(m.diff))}`;
+          case 'saldo_inicial': return 'Saldo inicial';
+        }
+        return '';
+      }
+      function cajaBar(value, max, color) {
+        const pct = max > 0 ? Math.max(2, Math.round(value / max * 100)) : 0;
+        return `<div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${value > 0 ? pct : 0}%; background:${color}"></div></div>`;
+      }
+      function cajaOrderOptionsHTML(rows, selected, { emptyLabel, showPending = true } = {}) {
+        const sel = String(selected || '');
+        const opts = rows.map(r => `<option value="${escapeHTML(r.o.id)}" ${r.o.id === sel ? 'selected' : ''}>${escapeHTML(cajaOrderLabel(r.o))} · ${escapeHTML(r.o.client?.name || 'Sin cliente')}${showPending ? ` · saldo ${formatCOP(r.pending)}` : ''}</option>`).join('');
+        return `<option value="">${escapeHTML(emptyLabel || '— Sin OT —')}</option>${opts}`;
+      }
+
+      /* ---------- Pestaña Resumen ---------- */
+      function cajaRenderResumen() {
+        const b = cajaBalances();
+        const debts = cajaDebts(b);
+        const rec = cajaReceivables();
+        const pendingRec = rec.filter(r => r.pending >= 1);
+        const deliveredPending = pendingRec.filter(r => r.delivered);
+        const totalRec = pendingRec.reduce((s, r) => s + r.pending, 0);
+        const payables = cajaPayables();
+        const overdue = cajaOverdueInvoices(debts);
+        const [from, to] = cajaPeriodRange();
+        const s = cajaPeriodSummary(from, to);
+        const cash = b.get('efectivo') || 0, bank = b.get('banco') || 0, link = b.get('pasarela') || 0;
+        const lastArqueo = cajaSortMoves(cajaActiveMoves().filter(m => m.type === 'arqueo')).pop();
+        const noMoves = !cajaActiveMoves().length;
+        const periodBtn = (id, label) => `<button type="button" data-caja-act="period" data-period="${id}" aria-pressed="${cajaUI.period === id}"
+          class="px-3 py-1.5 rounded-lg text-xs font-display font-bold border transition ${cajaUI.period === id ? 'bg-[#13294B] text-white border-[#13294B]' : 'bg-white text-[#13294B] border-slate-300 hover:border-[#EB3C7D]'}">${label}</button>`;
+        const maxIn = Math.max(...Object.values(s.inBy), 1);
+        const maxOut = Math.max(...Object.values(s.outBy), 1);
+        const catEntries = Object.entries(s.cat).sort((a, b2) => b2[1] - a[1]);
+        const maxCat = Math.max(...catEntries.map(e => e[1]), 1);
+        const alerts = [];
+        if (cash < 0) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-red-50 border-red-200 text-red-800">⚠️ La caja en efectivo da <b>${formatCOP(cash)}</b>: falta registrar un ingreso o el saldo inicial. Haz un arqueo para cuadrarla.</div>`);
+        if (bank < 0) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-amber-50 border-amber-200 text-amber-900">⚠️ El banco da <b>${formatCOP(bank)}</b>: registra el saldo inicial del banco en ⚙️ Configuración.</div>`);
+        if (deliveredPending.length) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-[#FDE8F2] border-pink-200 text-[#9D174D]">💸 <b>${deliveredPending.length}</b> OT entregada(s) con saldo por cobrar: <b>${formatCOP(deliveredPending.reduce((x, r) => x + r.pending, 0))}</b>. <button type="button" data-caja-act="tab" data-tab="cobrar" class="underline font-semibold">Ver cartera</button></div>`);
+        if (overdue.length) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-red-50 border-red-200 text-red-800">⏰ <b>${overdue.length}</b> factura(s) a crédito de proveedor vencida(s) por <b>${formatCOP(overdue.reduce((x, o) => x + o.pending, 0))}</b>. <button type="button" data-caja-act="tab" data-tab="pagar" class="underline font-semibold">Ver deudas</button></div>`);
+        if (payables.length) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-amber-50 border-amber-200 text-amber-900">🧾 <b>${payables.length}</b> compra(s) registrada(s) en OT o inventario sin pago asociado (<b>${formatCOP(payables.reduce((x, p) => x + p.pending, 0))}</b>). <button type="button" data-caja-act="tab" data-tab="pagar" class="underline font-semibold">Registrar cómo se pagaron</button></div>`);
+        if (link >= 1) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-sky-50 border-sky-200 text-sky-900">💳 Hay <b>${formatCOP(link)}</b> cobrados con link de pagos que la pasarela aún no abona al banco. Cuando llegue el abono, regístralo como traslado. <button type="button" data-caja-act="preset" data-preset="link" class="underline font-semibold">Registrar abono</button></div>`);
+
+        return `
+          ${noMoves ? `
+            <div class="bg-white rounded-2xl border-2 border-dashed border-[#EB3C7D]/40 p-5 sm:p-7 space-y-2">
+              <h3 class="font-display font-bold text-base text-[#13294B]">Arranquemos la caja</h3>
+              <ol class="text-sm text-slate-600 list-decimal pl-5 space-y-1">
+                <li>En <b>⚙️ Configuración</b> registra cuánto hay hoy en efectivo, en el banco y lo que se debe en la tarjeta de crédito, y quiénes son los socios.</li>
+                <li>Cada vez que un cliente pague, registra el cobro (también desde la Orden de Servicio → <b>Pagos del cliente</b>).</li>
+                <li>Cada compra o gasto, regístralo con su forma de pago. Lo comprado en las requisiciones aparece solo en <b>📤 Por pagar</b>.</li>
+                <li>Al cierre del día, haz el <b>🔢 Arqueo</b> para contar el efectivo y cuadrar.</li>
+              </ol>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button type="button" data-caja-act="tab" data-tab="config" class="${INV_BTN_PRIMARY}">Registrar saldos iniciales</button>
+                <button type="button" data-caja-act="new" data-kind="ingreso" class="${INV_BTN_NAVY}">+ Registrar un cobro</button>
+              </div>
+            </div>` : ''}
+          ${alerts.join('')}
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            ${invTile('💵 Efectivo en caja', formatCOP(cash), lastArqueo ? `último arqueo ${formatDateES(lastArqueo.date)}${lastArqueo.diff ? ` · dif. ${formatCOP(lastArqueo.diff)}` : ' · cuadró'}` : 'sin arqueos registrados', cash < 0 ? 'text-red-700' : 'text-[#13294B]')}
+            ${invTile('🏦 Banco (cuenta empresa)', formatCOP(bank), 'transferencias de clientes y pagos', bank < 0 ? 'text-red-700' : 'text-[#13294B]')}
+            ${invTile('💳 Link de pagos por abonar', formatCOP(link), 'cobros con tarjeta aún en la pasarela', 'text-sky-800')}
+            ${invTile('Disponible total', formatCOP(cash + bank + link), 'caja + banco + link', 'text-[#006c10]')}
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            ${invTile('📥 Por cobrar a clientes', formatCOP(totalRec), `${pendingRec.length} OT con saldo · ${deliveredPending.length} ya entregada(s)`, totalRec ? 'text-[#EB3C7D]' : 'text-slate-400')}
+            ${invTile('💳 Deuda tarjeta de crédito', formatCOP(debts.tarjeta), 'compras con tarjeta − pagos a la tarjeta', debts.tarjeta >= 1 ? 'text-amber-800' : 'text-slate-400')}
+            ${invTile('🧾 Crédito de proveedores', formatCOP(debts.provTotal), `${debts.prov.length} proveedor(es)${overdue.length ? ` · ${overdue.length} vencida(s)` : ''}`, debts.provTotal >= 1 ? 'text-amber-800' : 'text-slate-400')}
+            ${invTile('🤝 Aportes de socios', formatCOP(debts.sociosTotal), debts.socios.length ? debts.socios.map(x => `${escapeHTML(x.name)} ${formatCOP(x.amount)}`).join(' · ') : 'pagos hechos por socios, sin reembolsar', debts.sociosTotal >= 1 ? 'text-violet-800' : 'text-slate-400')}
+          </div>
+          <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-3 sm:p-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 class="font-display font-bold text-sm text-[#13294B]">Movimiento del período</h3>
+              <p class="text-xs text-slate-500">${rangeLabel(from, to)}</p>
+            </div>
+            <div class="flex flex-wrap items-end gap-2">
+              ${periodBtn('today', 'Hoy')}${periodBtn('week', 'Esta semana')}${periodBtn('month', 'Este mes')}${periodBtn('custom', 'Rango')}
+              ${cajaUI.period === 'custom' ? `
+                <label><span class="${INV_LABEL}">Desde</span><input type="date" data-caja-filter="from" value="${escapeHTML(from)}" class="${INV_INPUT} !w-auto" /></label>
+                <label><span class="${INV_LABEL}">Hasta</span><input type="date" data-caja-filter="to" value="${escapeHTML(to)}" class="${INV_INPUT} !w-auto" /></label>` : ''}
+            </div>
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            ${invTile('Entró (cobros e ingresos)', formatCOP(s.totalIn), `${formatCOP(s.inOT)} de OT · ${formatCOP(s.inOther)} otros`, 'text-[#006c10]')}
+            ${invTile('Compras y gastos', formatCOP(s.totalOut), 'todas las formas de pago', 'text-[#C2185B]')}
+            ${invTile('Salió de caja y banco', formatCOP(s.cashOut), `incluye ${formatCOP(s.debtPaid)} en abonos a deudas${s.fees ? ` y ${formatCOP(s.fees)} de comisiones` : ''}`, 'text-[#C2185B]')}
+            ${invTile('Flujo neto de dinero', formatCOP(s.totalIn - s.cashOut), s.cashDiff ? `diferencias de arqueo: ${formatCOP(s.cashDiff)}` : 'entradas − salidas reales', s.totalIn - s.cashOut >= 0 ? 'text-[#006c10]' : 'text-red-700')}
+          </div>
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            ${card('⬇️ Cómo nos pagaron los clientes', 'Cobros e ingresos del período por medio de pago', `
+              <div class="space-y-3">${Object.entries(CAJA_IN_METHODS).map(([k, mt]) => `
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1"><span class="font-semibold text-[#13294B]">${mt.icon} ${escapeHTML(mt.label)}</span><span class="font-bold">${formatCOP(s.inBy[k])}${s.totalIn ? ` <span class="text-slate-400 font-normal">· ${Math.round(s.inBy[k] / s.totalIn * 100)}%</span>` : ''}</span></div>
+                  ${cajaBar(s.inBy[k], maxIn, VIZ.s3)}
+                </div>`).join('')}</div>`)}
+            ${card('⬆️ Cómo pagamos compras y gastos', 'Egresos del período por forma de pago (tarjeta, crédito y socios no sacan dinero de la caja hoy: quedan como deuda)', `
+              <div class="space-y-3">${Object.entries(CAJA_OUT_METHODS).map(([k, mt]) => `
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1"><span class="font-semibold text-[#13294B]">${mt.icon} ${escapeHTML(mt.label)}</span><span class="font-bold">${formatCOP(s.outBy[k])}${s.totalOut ? ` <span class="text-slate-400 font-normal">· ${Math.round(s.outBy[k] / s.totalOut * 100)}%</span>` : ''}</span></div>
+                  ${cajaBar(s.outBy[k], maxOut, mt.account ? VIZ.s2 : VIZ.warning)}
+                </div>`).join('')}</div>`)}
+            ${card('🧮 Cuadre por cuenta', 'Saldo al empezar el período, lo que entró, lo que salió y el saldo al final', `
+              <div class="overflow-x-auto"><table class="w-full text-xs">
+                <thead class="text-[10.5px] uppercase text-slate-500"><tr><th class="px-2 py-1.5 text-left">Cuenta</th><th class="px-2 py-1.5 text-right">Saldo inicial</th><th class="px-2 py-1.5 text-right">Entradas</th><th class="px-2 py-1.5 text-right">Salidas</th><th class="px-2 py-1.5 text-right">Saldo final</th></tr></thead>
+                <tbody>${Object.entries(CAJA_ACCOUNTS).map(([k, a]) => {
+                  const r = s.acc[k];
+                  const end = r.open + r.in - r.out;
+                  return `<tr class="border-t border-slate-100"><td class="px-2 py-1.5 font-semibold text-[#13294B]">${a.icon} ${escapeHTML(a.short)}</td><td class="px-2 py-1.5 text-right">${formatCOP(r.open)}</td><td class="px-2 py-1.5 text-right text-[#006c10]">+${formatCOP(r.in)}</td><td class="px-2 py-1.5 text-right text-[#C2185B]">−${formatCOP(r.out)}</td><td class="px-2 py-1.5 text-right font-bold ${end < 0 ? 'text-red-700' : ''}">${formatCOP(end)}</td></tr>`;
+                }).join('')}</tbody>
+              </table></div>
+              <p class="text-[11px] text-slate-400 mt-2">Los traslados (consignar efectivo, abono del link al banco) salen de una cuenta y entran a otra.</p>`)}
+            ${card('🗂️ Gastos por categoría', 'Compras y gastos del período (incluye comisiones de la pasarela)', catEntries.length ? `
+              <div class="space-y-3">${catEntries.map(([k, v]) => `
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1"><span class="font-semibold text-[#13294B]">${escapeHTML(CAJA_CATEGORIES[k] || k)}</span><span class="font-bold">${formatCOP(v)}</span></div>
+                  ${cajaBar(v, maxCat, VIZ.s1)}
+                </div>`).join('')}</div>` : '<p class="text-xs text-slate-400 py-3">Sin compras ni gastos en el período.</p>')}
+          </div>`;
+      }
+
+      /* ---------- Pestaña Registrar y movimientos ---------- */
+      function cajaFormHTML() {
+        const kind = cajaUI.kind;
+        const d = cajaDraft(kind);
+        const kinds = admin.unlocked ? CAJA_FORM_KINDS : CAJA_FORM_KINDS.filter(k => CAJA_OPERATOR_KINDS.includes(k.id));
+        const btnGroup = (field, options, current) => `<div class="flex flex-wrap gap-1.5" role="group">${Object.entries(options).map(([k, o]) => `
+          <button type="button" data-caja-act="set" data-field="${field}" data-value="${k}" aria-pressed="${current === k}"
+            class="px-3 py-2 rounded-xl text-xs font-display font-bold border transition ${current === k ? 'bg-[#13294B] text-white border-[#13294B]' : 'bg-white text-[#13294B] border-slate-300 hover:border-[#EB3C7D]'}">${o.icon || ''} ${escapeHTML(o.label)}</button>`).join('')}</div>`;
+        const input = (name, label, attrs = '', cls = '') => `<label class="block ${cls}"><span class="${INV_LABEL}">${label}</span><input name="${name}" data-caja-draft value="${escapeHTML(String(d[name] ?? ''))}" autocomplete="off" ${attrs} class="${INV_INPUT}" /></label>`;
+        const moneyAttrs = 'type="text" inputmode="numeric" placeholder="$ 0"';
+        let fields = '';
+        let info = '';
+        if (kind === 'ingreso') {
+          const rows = cajaReceivables().filter(r => r.pending >= 1 || r.o.id === d.orderId)
+            .sort((a, b) => Number(b.delivered) - Number(a.delivered) || String(b.o.orderNumber).localeCompare(String(a.o.orderNumber), 'es', { numeric: true }));
+          const sel = d.orderId ? cajaOrderStatus(state.orders.find(o => o.id === d.orderId) || { id: d.orderId, quote: {}, status: '' }) : null;
+          if (sel?.o?.orderNumber) {
+            info = `<div class="rounded-xl bg-[#F4F6F9] border border-[#E9ECEF] px-3 py-2 text-xs text-[#13294B] flex flex-wrap gap-x-4 gap-y-1">
+              <span><b>${escapeHTML(cajaOrderLabel(sel.o))}</b> · ${escapeHTML(sel.o.client?.name || 'Sin cliente')} · ${escapeHTML(sel.o.status)}</span>
+              <span>Total OT <b>${formatCOP(sel.total)}</b></span><span>Pagado <b class="text-[#006c10]">${formatCOP(sel.paid)}</b></span>
+              <span>Saldo <b class="${sel.pending >= 1 ? 'text-[#EB3C7D]' : 'text-[#006c10]'}">${formatCOP(sel.pending)}</b></span></div>`;
+          }
+          fields = `
+            <div class="lg:col-span-12"><span class="${INV_LABEL}">Medio de pago del cliente *</span>${btnGroup('method', CAJA_IN_METHODS, d.method)}</div>
+            <label class="block lg:col-span-5"><span class="${INV_LABEL}">Orden de servicio (OT)</span>
+              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(rows, d.orderId, { emptyLabel: '— Sin OT: otro ingreso (venta de mostrador, etc.) —' })}</select></label>
+            ${input('amount', 'Valor recibido *', moneyAttrs, 'lg:col-span-2')}
+            ${input('date', 'Fecha', 'type="date"', 'lg:col-span-2')}
+            ${input('ref', d.method === 'efectivo' ? 'N° recibo (opcional)' : 'N° de transacción / comprobante', 'placeholder="Referencia"', 'lg:col-span-3')}
+            ${input('concept', d.orderId ? 'Concepto (opcional)' : 'Concepto *', `placeholder="${d.orderId ? 'Anticipo, abono, pago total…' : 'Venta de mostrador, reintegro…'}"`, 'lg:col-span-5')}
+            ${input('note', 'Observación', '', 'lg:col-span-7')}`;
+        } else if (kind === 'egreso') {
+          const meth = CAJA_OUT_METHODS[d.method] || {};
+          const cfg = cajaConfig();
+          const orderRows = (state.orders || []).filter(o => !o._isSample && isQuoteApproved(o))
+            .filter(o => o.status !== 'Entregada' || o.id === d.orderId || (revenueDateOf(o) || '') >= invAddDays(todayISO(), -45))
+            .map(o => ({ o, pending: 0 })).sort((a, b) => String(b.o.orderNumber).localeCompare(String(a.o.orderNumber), 'es', { numeric: true }));
+          if (d.sourceKey) info = `<div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">🧾 Este pago queda asociado a la compra pendiente seleccionada en <b>Por pagar</b>; al registrarlo desaparece de esa lista. <button type="button" data-caja-act="unlink-source" class="underline font-semibold">Desvincular</button></div>`;
+          const effect = meth.account ? `Sale ${meth.account === 'efectivo' ? 'de la caja en efectivo' : 'del banco'} hoy.`
+            : meth.liab === 'tarjeta' ? 'No sale dinero hoy: queda como deuda con la tarjeta de crédito (págala en "Pagar una deuda").'
+            : meth.liab === 'proveedor' ? 'No sale dinero hoy: queda como deuda con el proveedor hasta que se le pague.'
+            : 'No sale dinero del taller: queda registrado lo que el socio puso de su bolsillo (y se puede reembolsar después).';
+          fields = `
+            <div class="lg:col-span-12"><span class="${INV_LABEL}">Forma de pago *</span>${btnGroup('method', CAJA_OUT_METHODS, d.method)}
+              <p class="text-[11px] text-slate-500 mt-1">${effect}</p></div>
+            <label class="block lg:col-span-4"><span class="${INV_LABEL}">Proveedor${meth.liab === 'proveedor' ? ' *' : ''}</span>
+              <select name="supplierNit" data-caja-draft class="${INV_INPUT}">${invSupplierOptionsHTML(d.supplierNit, '— Sin proveedor del directorio —')}</select></label>
+            ${d.supplierNit ? '' : input('payee', 'Beneficiario (si no está en el directorio)', 'placeholder="Nombre de quien recibe el pago"', 'lg:col-span-3')}
+            ${input('amount', 'Valor *', moneyAttrs, 'lg:col-span-2')}
+            ${input('date', 'Fecha', 'type="date"', d.supplierNit ? 'lg:col-span-2' : 'lg:col-span-3')}
+            ${d.supplierNit ? '<div class="hidden lg:block lg:col-span-4"></div>' : ''}
+            <label class="block lg:col-span-3"><span class="${INV_LABEL}">Categoría *</span>
+              <select name="category" data-caja-draft class="${INV_INPUT}">${Object.entries(CAJA_CATEGORIES).map(([k, l]) => `<option value="${k}" ${d.category === k ? 'selected' : ''}>${escapeHTML(l)}</option>`).join('')}</select></label>
+            ${input('concept', 'Concepto *', 'placeholder="Qué se compró o pagó"', 'lg:col-span-4')}
+            ${input('doc', 'N° factura / soporte', 'placeholder="FE-0000"', 'lg:col-span-2')}
+            <label class="block lg:col-span-3"><span class="${INV_LABEL}">OT relacionada (opcional)</span>
+              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(orderRows, d.orderId, { emptyLabel: '— Sin OT —', showPending: false })}</select></label>
+            ${meth.liab === 'socio' ? `
+              <label class="block lg:col-span-4"><span class="${INV_LABEL}">Socio que pagó *</span>
+                <input name="partner" data-caja-draft list="cajaPartnerOptions" value="${escapeHTML(d.partner)}" autocomplete="off" placeholder="${cfg.partners.length ? 'Elige o escribe el nombre' : 'Nombre del socio'}" class="${INV_INPUT}" /></label>
+              <datalist id="cajaPartnerOptions">${cfg.partners.map(p => `<option value="${escapeHTML(p)}"></option>`).join('')}</datalist>` : ''}
+            ${meth.liab === 'proveedor' ? input('dueDate', 'Vence el (opcional)', 'type="date"', 'lg:col-span-3') : ''}
+            ${input('note', 'Observación', '', meth.liab ? 'lg:col-span-5' : 'lg:col-span-12')}`;
+        } else if (kind === 'pago_deuda') {
+          const debts = cajaDebts();
+          const opts = [];
+          if (debts.tarjeta >= 1 || d.target === 'tarjeta') opts.push(['tarjeta', `💳 Tarjeta de crédito · debe ${formatCOP(debts.tarjeta)}`]);
+          debts.prov.forEach(p => opts.push([p.key, `🧾 ${p.name} · debe ${formatCOP(p.amount)}`]));
+          debts.socios.forEach(p => opts.push([p.key, `🤝 Reembolso a ${p.name} · ${formatCOP(p.amount)}`]));
+          if (d.target && !opts.some(o => o[0] === d.target)) opts.push([d.target, cajaKeyLabel(d.target)]);
+          if (!opts.length) opts.push(['tarjeta', '💳 Tarjeta de crédito (sin deuda registrada)']);
+          fields = `
+            <label class="block lg:col-span-5"><span class="${INV_LABEL}">Deuda a pagar *</span>
+              <select name="target" data-caja-draft class="${INV_INPUT}"><option value="">— Elige la deuda —</option>${opts.map(([k, l]) => `<option value="${escapeHTML(k)}" ${d.target === k ? 'selected' : ''}>${escapeHTML(l)}</option>`).join('')}</select></label>
+            <div class="lg:col-span-7"><span class="${INV_LABEL}">¿De dónde sale el dinero? *</span>${btnGroup('method', CAJA_PAY_METHODS, d.method)}</div>
+            ${input('amount', 'Valor pagado *', moneyAttrs, 'lg:col-span-2')}
+            ${input('date', 'Fecha', 'type="date"', 'lg:col-span-2')}
+            ${input('ref', 'Comprobante / referencia', '', 'lg:col-span-3')}
+            ${input('note', 'Observación', '', 'lg:col-span-5')}`;
+          if (d.target?.startsWith('prov:')) {
+            const open = cajaOpenCreditInvoices(d.target);
+            if (open.length) info = `<div class="rounded-xl bg-[#F4F6F9] border border-[#E9ECEF] px-3 py-2 text-xs text-[#13294B]">Facturas a crédito abiertas: ${open.map(x => `<span class="whitespace-nowrap ${x.overdue ? 'text-red-700 font-bold' : ''}">${escapeHTML(x.m.doc || x.m.concept || formatDateES(x.m.date))} ${formatCOP(x.pending)}${x.m.dueDate ? ` (vence ${formatDateES(x.m.dueDate)})` : ''}</span>`).join(' · ')}. El abono se aplica primero a la más antigua.</div>`;
+          }
+        } else {
+          const accOpts = (sel) => Object.entries(CAJA_ACCOUNTS).map(([k, a]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${a.icon} ${escapeHTML(a.label)}</option>`).join('');
+          const b = cajaBalances();
+          fields = `
+            <div class="lg:col-span-12 flex flex-wrap gap-1.5">
+              <button type="button" data-caja-act="preset" data-preset="consignar" class="${INV_BTN_GHOST}">💵→🏦 Consignar efectivo al banco</button>
+              <button type="button" data-caja-act="preset" data-preset="link" class="${INV_BTN_GHOST}">💳→🏦 Abono del link de pagos al banco</button>
+              <button type="button" data-caja-act="preset" data-preset="retiro" class="${INV_BTN_GHOST}">🏦→💵 Retiro del banco para la caja</button>
+            </div>
+            <label class="block lg:col-span-3"><span class="${INV_LABEL}">Sale de *</span><select name="from" data-caja-draft class="${INV_INPUT}">${accOpts(d.from)}</select>
+              <span class="text-[11px] text-slate-500">Saldo: ${formatCOP(b.get(d.from) || 0)}</span></label>
+            <label class="block lg:col-span-3"><span class="${INV_LABEL}">Entra a *</span><select name="to" data-caja-draft class="${INV_INPUT}">${accOpts(d.to)}</select></label>
+            ${input('amount', 'Valor que sale *', moneyAttrs, 'lg:col-span-2')}
+            ${input('fee', 'Comisión / retenciones descontadas', moneyAttrs, 'lg:col-span-2')}
+            ${input('date', 'Fecha', 'type="date"', 'lg:col-span-2')}
+            ${input('note', 'Observación', 'placeholder="N° consignación, abono de la pasarela…"', 'lg:col-span-12')}`;
+          const amt = Math.round(invParseNumber(d.amount)), fee = Math.round(invParseNumber(d.fee));
+          if (amt) info = `<div class="rounded-xl bg-[#F4F6F9] border border-[#E9ECEF] px-3 py-2 text-xs text-[#13294B]">Sale ${formatCOP(amt)} de ${escapeHTML(CAJA_ACCOUNTS[d.from]?.short || '')} y entran ${formatCOP(amt - fee)} a ${escapeHTML(CAJA_ACCOUNTS[d.to]?.short || '')}${fee ? ` (la diferencia de ${formatCOP(fee)} se registra como gasto en comisiones)` : ''}.</div>`;
+        }
+        return `
+          <form id="cajaMoveForm" class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 space-y-3" novalidate>
+            <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Tipo de registro">
+              ${kinds.map(k => `<button type="button" data-caja-act="kind" data-kind="${k.id}" aria-pressed="${kind === k.id}"
+                class="px-3.5 py-2 rounded-xl text-xs font-display font-bold transition ${kind === k.id ? 'bg-[#EB3C7D] text-white shadow' : 'bg-[#F4F6F9] text-[#13294B] hover:bg-slate-200'}">${k.label}</button>`).join('')}
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">${fields}</div>
+            ${info}
+            <p id="cajaFormError" role="alert" class="hidden text-xs font-semibold text-red-700"></p>
+            <div class="flex flex-wrap justify-end gap-2">
+              <button type="button" data-caja-act="clear-form" class="${INV_BTN_GHOST}">Limpiar</button>
+              <button type="submit" class="${INV_BTN_PRIMARY} !px-5">${{ ingreso: 'Registrar cobro', egreso: 'Registrar pago', pago_deuda: 'Registrar abono a la deuda', traslado: 'Registrar traslado' }[kind]}</button>
+            </div>
+          </form>`;
+      }
+      function cajaFilteredMoves() {
+        const f = cajaUI.mov;
+        const q = invFoldText(f.q);
+        return cajaMoves().filter(m => {
+          if (f.type !== 'all' && m.type !== f.type) return false;
+          if (f.account !== 'all' && !cajaEffects({ ...m, voided: false }).some(e => e.k === f.account)) return false;
+          if (f.from && m.date < f.from) return false;
+          if (f.to && m.date > f.to) return false;
+          if (q) {
+            const hay = invFoldText([m.concept, m.orderLabel, cajaMovePayee(m), m.partner, m.doc, m.ref, m.note, cajaMoveDetail(m)].join(' '));
+            if (!q.split(' ').every(t => hay.includes(t))) return false;
+          }
+          return true;
+        });
+      }
+      function cajaRenderMovimientos() {
+        const f = cajaUI.mov;
+        const list = cajaSortMoves(cajaFilteredMoves());
+        const accountMode = f.account !== 'all';
+        const balances = new Map();
+        if (accountMode) {
+          let bal = 0;
+          cajaSortMoves(cajaActiveMoves()).forEach(m => { cajaEffects(m).forEach(e => { if (e.k === f.account) bal += e.d; }); balances.set(m.id, bal); });
+        }
+        list.reverse();
+        const LIMIT = 400;
+        const rows = list.slice(0, LIMIT).map(m => `
+          <tr class="border-t border-[#E9ECEF] align-top ${m.voided ? 'opacity-50 line-through' : ''}">
+            <td class="px-3 py-2 text-xs whitespace-nowrap">${formatDateES(m.date)}</td>
+            <td class="px-3 py-2">${cajaTypeBadge(m)}${m.voided ? '<div class="text-[10px] font-bold text-red-700">ANULADO</div>' : ''}</td>
+            <td class="px-3 py-2 text-xs">
+              <div class="font-semibold text-[#13294B]">${m.type === 'ingreso' && m.orderId ? `<button type="button" data-caja-act="open-order" data-order="${escapeHTML(m.orderId)}" class="underline hover:text-[#EB3C7D]">${escapeHTML(cajaMoveDetail(m))}</button>` : escapeHTML(cajaMoveDetail(m))}</div>
+              <div class="text-[11px] text-slate-500">${escapeHTML([m.type === 'egreso' ? CAJA_CATEGORIES[m.category] : '', m.doc ? 'Doc. ' + m.doc : '', m.ref ? 'Ref. ' + m.ref : '', m.dueDate ? 'vence ' + formatDateES(m.dueDate) : '', m.note].filter(Boolean).join(' · '))}</div>
+            </td>
+            <td class="px-3 py-2 text-xs">${escapeHTML(cajaMethodText(m))}</td>
+            <td class="px-3 py-2 text-right text-xs font-bold whitespace-nowrap">${m.type === 'arqueo' ? formatCOP(m.diff) : formatCOP(m.amount)}</td>
+            <td class="px-3 py-2 text-[11px] leading-snug">${cajaEffectsHTML(m)}</td>
+            ${accountMode ? `<td class="px-3 py-2 text-right text-xs font-bold whitespace-nowrap ${(balances.get(m.id) ?? 0) < 0 ? 'text-red-700' : 'text-[#13294B]'}">${m.voided ? '—' : formatCOP(balances.get(m.id) ?? 0)}</td>` : ''}
+            <td class="px-2 py-1.5 text-right whitespace-nowrap">${!m.voided ? `<button type="button" data-caja-act="void" data-id="${escapeHTML(m.id)}" class="${INV_BTN_ROW} !text-[#EB3C7D]">Anular</button>` : ''}</td>
+          </tr>`).join('');
+        const accOptions = [['all', 'Todas las cuentas y deudas'], ...Object.entries(CAJA_ACCOUNTS).map(([k, a]) => [k, a.label]), ['tarjeta', 'Deuda tarjeta de crédito']];
+        cajaDebts().prov.forEach(p => accOptions.push([p.key, `Deuda con ${p.name}`]));
+        cajaDebts().socios.forEach(p => accOptions.push([p.key, `Socio ${p.name}`]));
+        if (f.account !== 'all' && !accOptions.some(o => o[0] === f.account)) accOptions.push([f.account, cajaKeyLabel(f.account)]);
+        return `
+          ${cajaFormHTML()}
+          <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-3 sm:p-4 space-y-3">
+            <div class="flex flex-wrap items-end gap-2">
+              <label class="flex-1 min-w-[180px]"><span class="${INV_LABEL}">Buscar</span>
+                <input id="cajaMovSearch" data-caja-filter="mov.q" type="search" value="${escapeHTML(f.q)}" placeholder="OT, placa, proveedor, concepto, factura, referencia…" autocomplete="off" class="${INV_INPUT}" /></label>
+              <label><span class="${INV_LABEL}">Tipo</span><select data-caja-filter="mov.type" class="${INV_INPUT} !w-auto">
+                <option value="all">Todos</option>${Object.entries(CAJA_TYPES).map(([k, t]) => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${escapeHTML(t.label)}</option>`).join('')}</select></label>
+              <label><span class="${INV_LABEL}">Cuenta</span><select data-caja-filter="mov.account" class="${INV_INPUT} !w-auto">
+                ${accOptions.map(([k, l]) => `<option value="${escapeHTML(k)}" ${f.account === k ? 'selected' : ''}>${escapeHTML(l)}</option>`).join('')}</select></label>
+              <label><span class="${INV_LABEL}">Desde</span><input data-caja-filter="mov.from" type="date" value="${escapeHTML(f.from)}" class="${INV_INPUT} !w-auto" /></label>
+              <label><span class="${INV_LABEL}">Hasta</span><input data-caja-filter="mov.to" type="date" value="${escapeHTML(f.to)}" class="${INV_INPUT} !w-auto" /></label>
+              <button type="button" data-caja-act="export-csv" class="${INV_BTN_GHOST}">⬇️ CSV</button>
+            </div>
+            <div class="overflow-x-auto rounded-xl border border-[#E9ECEF]">
+              <table class="w-full text-sm min-w-[980px]">
+                <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[10.5px] uppercase"><tr>
+                  <th class="px-3 py-2 text-left w-24">Fecha</th><th class="px-3 py-2 text-left w-28">Tipo</th><th class="px-3 py-2 text-left">Detalle</th>
+                  <th class="px-3 py-2 text-left w-44">Medio / forma de pago</th><th class="px-3 py-2 text-right w-28">Valor</th><th class="px-3 py-2 text-left w-52">Efecto en cuentas</th>
+                  ${accountMode ? '<th class="px-3 py-2 text-right w-28">Saldo</th>' : ''}<th class="px-2 py-2 w-20"></th>
+                </tr></thead>
+                <tbody>${rows || `<tr><td colspan="${accountMode ? 8 : 7}" class="px-3 py-8 text-center text-sm text-slate-400">Sin movimientos con estos filtros.</td></tr>`}</tbody>
+              </table>
+            </div>
+            <p class="text-[11px] text-slate-400">${list.length > LIMIT ? `Mostrando ${LIMIT} de ${list.length}: usa los filtros para acotar. ` : ''}Del más reciente al más antiguo.${accountMode ? ' Elegiste una cuenta: la columna Saldo muestra cómo quedó después de cada movimiento.' : ' Elige una cuenta para ver su saldo después de cada movimiento.'} Los movimientos no se borran: se anulan y quedan tachados.</p>
+          </div>`;
+      }
+      function cajaSubmitMoveForm(form) {
+        const kind = cajaUI.kind;
+        const d = cajaDraft(kind);
+        Array.from(form.elements).forEach(el => { if (el.name && el.hasAttribute('data-caja-draft')) d[el.name] = el.value; });
+        const errEl = form.querySelector('#cajaFormError');
+        const fail = (msg, n) => { errEl.textContent = msg; errEl.classList.remove('hidden'); form.elements[n]?.focus(); };
+        const amount = Math.round(invParseNumber(d.amount));
+        const date = isValidISO(d.date) ? d.date : todayISO();
+        if (date > todayISO()) return fail('La fecha no puede ser futura.', 'date');
+        if (!(amount > 0)) return fail('Escribe el valor (mayor que cero).', 'amount');
+        let data = null, toast = '';
+        if (kind === 'ingreso') {
+          if (!CAJA_IN_METHODS[d.method]) return fail('Elige cómo pagó el cliente.', 'method');
+          const order = d.orderId ? state.orders.find(o => o.id === d.orderId) : null;
+          if (d.orderId && !order) return fail('Esa orden ya no existe.', 'orderId');
+          if (!order && !invStr(d.concept)) return fail('Sin OT, escribe el concepto del ingreso.', 'concept');
+          data = { type: 'ingreso', date, amount, method: d.method, orderId: order?.id || '', orderLabel: order ? cajaOrderLabel(order) : '', payee: order?.client?.name || '', concept: invStr(d.concept), ref: invStr(d.ref), note: invStr(d.note) };
+          const st = order ? cajaOrderStatus(order) : null;
+          toast = `Cobro registrado: ${formatCOP(amount)} por ${CAJA_IN_METHODS[d.method].short}${st ? ` · saldo ${order.orderNumber}: ${formatCOP(st.pending - amount)}` : ''}.`;
+          if (st && amount > st.pending + 1) toast += ' Ojo: supera el saldo de la OT (queda saldo a favor del cliente).';
+        } else if (kind === 'egreso') {
+          const meth = CAJA_OUT_METHODS[d.method];
+          if (!meth) return fail('Elige la forma de pago.', 'method');
+          if (meth.liab === 'proveedor' && !normalizeNit(d.supplierNit)) return fail('Para crédito proveedor elige el proveedor (si no está, créalo en el directorio de proveedores).', 'supplierNit');
+          if (meth.liab === 'socio' && !invStr(d.partner)) return fail('Escribe qué socio hizo el pago.', 'partner');
+          if (!invStr(d.concept)) return fail('Escribe el concepto (qué se compró o pagó).', 'concept');
+          if (meth.account && admin.unlocked) {
+            const bal = cajaBalances(date).get(meth.account) || 0;
+            if (amount > bal + 1) toast = ` Ojo: ${CAJA_ACCOUNTS[meth.account].short} queda en ${formatCOP(bal - amount)}.`;
+          }
+          const order = d.orderId ? state.orders.find(o => o.id === d.orderId) : null;
+          const supNit = normalizeNit(d.supplierNit);
+          data = { type: 'egreso', date, amount, method: d.method, supplierNit: supNit, payee: supNit && findSupplierByNit(supNit) ? '' : invStr(d.payee),
+            category: CAJA_CATEGORIES[d.category] ? d.category : 'otros', concept: invStr(d.concept), doc: invStr(d.doc), orderId: order?.id || '', orderLabel: order ? cajaOrderLabel(order) : '',
+            partner: meth.liab === 'socio' ? invStr(d.partner) : '', dueDate: meth.liab === 'proveedor' && isValidISO(d.dueDate) ? d.dueDate : '', sourceKey: invStr(d.sourceKey), note: invStr(d.note) };
+          toast = `Pago registrado: ${formatCOP(amount)} con ${meth.short}.` + toast;
+          if (meth.liab === 'socio') {
+            const cfg = cajaConfig();
+            if (!cfg.partners.some(p => p.toLowerCase() === data.partner.toLowerCase())) cajaSaveConfig({ partners: [...cfg.partners, data.partner] }, { silent: true });
+          }
+        } else if (kind === 'pago_deuda') {
+          if (!d.target) return fail('Elige qué deuda se está pagando.', 'target');
+          if (!CAJA_PAY_METHODS[d.method]) return fail('Elige de dónde sale el dinero.', 'method');
+          const owed = cajaBalances().get(d.target) || 0;
+          data = { type: 'pago_deuda', date, amount, method: d.method, target: d.target, ref: invStr(d.ref), note: invStr(d.note),
+            supplierNit: d.target.startsWith('prov:') ? normalizeNit(d.target.slice(5)) : '', partner: d.target.startsWith('socio:') ? d.target.slice(6) : '' };
+          toast = `Abono registrado: ${formatCOP(amount)} a ${cajaKeyLabel(d.target).replace(/^Deuda con /, '')}. Queda debiendo ${formatCOP(owed - amount)}.`;
+        } else {
+          if (!CAJA_ACCOUNTS[d.from] || !CAJA_ACCOUNTS[d.to]) return fail('Elige las cuentas.', 'from');
+          if (d.from === d.to) return fail('La cuenta de origen y la de destino deben ser distintas.', 'to');
+          const fee = Math.round(invParseNumber(d.fee));
+          if (fee < 0 || fee >= amount) return fail('La comisión debe ser menor que el valor trasladado.', 'fee');
+          data = { type: 'traslado', date, amount, from: d.from, to: d.to, fee, note: invStr(d.note) };
+          toast = `Traslado registrado: ${formatCOP(amount)} de ${CAJA_ACCOUNTS[d.from].short} a ${CAJA_ACCOUNTS[d.to].short}${fee ? ` (comisión ${formatCOP(fee)})` : ''}.`;
+        }
+        const keep = kind === 'traslado' ? { from: d.from, to: d.to } : { method: d.method };
+        cajaUI.drafts[kind] = { ...cajaDefaultDraft(kind), ...keep, date };
+        cajaAddMove(data);
+        showToast(toast, /Ojo/.test(toast) ? 'warning' : 'success');
+        setTimeout(() => document.querySelector('#cajaMoveForm [name="amount"]')?.focus(), 30);
+      }
+
+      /* ---------- Pestaña Por cobrar ---------- */
+      function cajaRenderCobrar() {
+        const all = cajaReceivables();
+        const pending = all.filter(r => r.pending >= 1).sort((a, b) => Number(b.delivered) - Number(a.delivered) || a.date.localeCompare(b.date));
+        const credit = all.filter(r => r.pending <= -1);
+        const delivered = pending.filter(r => r.delivered);
+        const inProcess = pending.filter(r => !r.delivered);
+        const advances = all.filter(r => !r.delivered && r.paid > 0).reduce((s, r) => s + r.paid, 0);
+        const days = (iso) => iso ? Math.max(0, Math.round((dateFromISO(todayISO()) - dateFromISO(iso)) / 86400000)) : 0;
+        const row = (r) => `
+          <tr class="border-t border-[#E9ECEF] align-top">
+            <td class="px-3 py-2 text-xs"><button type="button" data-caja-act="open-order" data-order="${escapeHTML(r.o.id)}" class="font-bold text-[#13294B] hover:text-[#EB3C7D] underline">${escapeHTML(cajaOrderLabel(r.o))}</button>
+              <div class="text-[11px] text-slate-500">${escapeHTML(r.o.client?.name || 'Sin cliente')}${r.o.client?.phone ? ' · ' + escapeHTML(r.o.client.phone) : ''}</div></td>
+            <td class="px-3 py-2 text-xs"><span class="inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${STATUS_STYLES[r.o.status] || ''}">${escapeHTML(r.o.status)}</span>
+              ${r.delivered ? `<div class="text-[11px] mt-0.5 ${days(r.date) > 8 ? 'text-red-700 font-bold' : 'text-slate-500'}">entregada hace ${days(r.date)} día(s)</div>` : ''}</td>
+            <td class="px-3 py-2 text-right text-xs whitespace-nowrap">${formatCOP(r.total)}</td>
+            <td class="px-3 py-2 text-right text-xs whitespace-nowrap text-[#006c10]">${formatCOP(r.paid)}${r.list.length ? `<div class="text-[10.5px] text-slate-400">${r.list.map(m => CAJA_IN_METHODS[m.method]?.short || m.method).join(', ')}</div>` : ''}</td>
+            <td class="px-3 py-2 text-right text-sm font-extrabold whitespace-nowrap ${r.pending >= 1 ? 'text-[#EB3C7D]' : 'text-[#006c10]'}">${formatCOP(r.pending)}</td>
+            <td class="px-2 py-1.5 text-right whitespace-nowrap">
+              <button type="button" data-caja-act="charge" data-order="${escapeHTML(r.o.id)}" class="${INV_BTN_ROW} !text-[#006c10]">+ Registrar pago</button>
+              ${!r.list.length && r.delivered ? `<button type="button" data-caja-act="dismiss" data-key="ot:${escapeHTML(r.o.id)}" class="${INV_BTN_ROW} !text-slate-500" title="La OT se cobró antes de empezar a usar la caja">Ya estaba pagada</button>` : ''}
+            </td>
+          </tr>`;
+        const table = (list, empty) => `
+          <div class="overflow-x-auto rounded-xl border border-[#E9ECEF]"><table class="w-full text-sm min-w-[860px]">
+            <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[10.5px] uppercase"><tr>
+              <th class="px-3 py-2 text-left">OT · cliente</th><th class="px-3 py-2 text-left w-44">Estado</th><th class="px-3 py-2 text-right w-28">Total OT</th>
+              <th class="px-3 py-2 text-right w-32">Pagado</th><th class="px-3 py-2 text-right w-28">Saldo</th><th class="px-2 py-2 w-56"></th></tr></thead>
+            <tbody>${list.map(row).join('') || `<tr><td colspan="6" class="px-3 py-6 text-center text-sm text-slate-400">${empty}</td></tr>`}</tbody>
+          </table></div>`;
+        return `
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            ${invTile('Total por cobrar', formatCOP(pending.reduce((s, r) => s + r.pending, 0)), `${pending.length} OT con saldo`, 'text-[#EB3C7D]')}
+            ${invTile('Entregadas sin pagar completo', formatCOP(delivered.reduce((s, r) => s + r.pending, 0)), `${delivered.length} OT · cobrar ya`, delivered.length ? 'text-red-700' : 'text-slate-400')}
+            ${invTile('En proceso: saldo por cobrar', formatCOP(inProcess.reduce((s, r) => s + r.pending, 0)), `${inProcess.length} OT abiertas`)}
+            ${invTile('Anticipos recibidos', formatCOP(advances), 'de OT que aún no se entregan', 'text-[#006c10]')}
+          </div>
+          ${card('💸 Entregadas con saldo pendiente', 'El vehículo ya salió del taller y falta plata: prioridad de cobro', table(delivered, '✓ Todas las OT entregadas están pagadas.'))}
+          ${card('🔧 En proceso', 'OT abiertas: anticipos recibidos y lo que falta cobrar al entregar', table(inProcess, 'No hay OT abiertas con saldo.'))}
+          ${credit.length ? card('↩️ Saldo a favor de clientes', 'Pagaron más que el total de la OT (o la cotización bajó después): devuelve o ajusta', table(credit, '')) : ''}
+          <p class="text-[11px] text-slate-500">La caja vigila las OT abiertas, las entregadas desde el <b>${formatDateES(cajaStartDate())}</b> (inicio de la caja, se cambia en ⚙️ Configuración) y cualquier OT con pagos registrados. El total es el de la cotización de la OT, IVA incluido.</p>`;
+      }
+
+      /* ---------- Pestaña Por pagar y deudas ---------- */
+      function cajaRenderPagar() {
+        const payables = cajaPayables();
+        const b = cajaBalances();
+        const debts = cajaDebts(b);
+        const payRow = (p) => `
+          <tr class="border-t border-[#E9ECEF] align-top">
+            <td class="px-3 py-2 text-xs whitespace-nowrap">${formatDateES(p.date)}</td>
+            <td class="px-3 py-2 text-xs"><span class="inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold ${p.kind === 'liq' ? 'bg-violet-100 text-violet-800' : p.kind === 'inv' ? 'bg-sky-100 text-sky-800' : 'bg-[#FDE8F2] text-[#C2185B]'}">${CAJA_PAYABLE_KIND[p.kind]}</span>
+              ${p.orderId ? `<div class="mt-0.5"><button type="button" data-caja-act="open-order" data-order="${escapeHTML(p.orderId)}" class="underline font-semibold text-[#13294B]">${escapeHTML(p.orderLabel)}</button></div>` : ''}</td>
+            <td class="px-3 py-2 text-xs"><div class="font-semibold text-[#13294B]">${escapeHTML(p.nit ? cajaSupplierLabel(p.nit, p.payee) : (p.payee || 'Sin proveedor'))}</div>
+              <div class="text-[11px] text-slate-500">${escapeHTML(p.items.slice(0, 3).join(', '))}${p.items.length > 3 ? ` y ${p.items.length - 3} más` : ''}</div></td>
+            <td class="px-3 py-2 text-xs">${escapeHTML(p.doc || '—')}</td>
+            <td class="px-3 py-2 text-right text-xs whitespace-nowrap">${formatCOP(p.total)}${p.paid ? `<div class="text-[10.5px] text-[#006c10]">pagado ${formatCOP(p.paid)}</div>` : ''}</td>
+            <td class="px-3 py-2 text-right text-sm font-extrabold text-[#EB3C7D] whitespace-nowrap">${formatCOP(p.pending)}</td>
+            <td class="px-2 py-1.5 text-right whitespace-nowrap">
+              <button type="button" data-caja-act="pay-source" data-key="${escapeHTML(p.key)}" class="${INV_BTN_ROW} !text-[#006c10]">Registrar pago</button>
+              <button type="button" data-caja-act="dismiss" data-key="${escapeHTML(p.key)}" class="${INV_BTN_ROW} !text-slate-500" title="Se pagó antes de empezar a usar la caja o no aplica">Ya estaba pagada</button>
+            </td>
+          </tr>`;
+        const debtCard = (title, amount, sub, act, extra = '') => `
+          <div class="rounded-xl border border-[#E9ECEF] bg-[#F4F6F9] px-3 py-2.5 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0"><div class="font-display font-bold text-sm text-[#13294B] truncate">${title}</div><div class="text-[11px] text-slate-500">${sub}</div></div>
+              <div class="text-right"><div class="font-display font-extrabold text-base ${amount >= 1 ? 'text-amber-800' : 'text-slate-400'}">${formatCOP(amount)}</div>${act}</div>
+            </div>${extra}
+          </div>`;
+        return `
+          ${card('🧾 Compras registradas que falta pagar', 'Compras directas de las requisiciones, liquidaciones de consignación y entradas de inventario propio desde el inicio de la caja. Registra cómo se pagó cada una (efectivo, tarjeta, crédito, transferencia o socio).', `
+            <div class="overflow-x-auto rounded-xl border border-[#E9ECEF]"><table class="w-full text-sm min-w-[920px]">
+              <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[10.5px] uppercase"><tr>
+                <th class="px-3 py-2 text-left w-24">Fecha</th><th class="px-3 py-2 text-left w-36">Origen</th><th class="px-3 py-2 text-left">Proveedor · artículos</th>
+                <th class="px-3 py-2 text-left w-28">Factura</th><th class="px-3 py-2 text-right w-28">Valor</th><th class="px-3 py-2 text-right w-28">Pendiente</th><th class="px-2 py-2 w-56"></th></tr></thead>
+              <tbody>${payables.map(payRow).join('') || '<tr><td colspan="7" class="px-3 py-6 text-center text-sm text-slate-400">✓ Todas las compras registradas tienen su pago.</td></tr>'}</tbody>
+            </table></div>
+            ${payables.length ? `<p class="text-[11px] text-slate-500 mt-2">Total pendiente: <b>${formatCOP(payables.reduce((s, p) => s + p.pending, 0))}</b>. Si el costo de una compra cambia en la requisición, aquí se ajusta solo.</p>` : ''}`)}
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+            ${card('💳 Tarjeta de crédito', 'Compras hechas con la tarjeta menos los pagos a la tarjeta', debtCard('Tarjeta de crédito', debts.tarjeta, 'saldo por pagar al banco',
+              `<button type="button" data-caja-act="pay-debt" data-key="tarjeta" class="text-[11px] font-bold text-[#13294B] underline">Pagar tarjeta</button>`))}
+            ${card('🧾 Crédito de proveedores', 'Compras a crédito menos abonos, por proveedor', debts.prov.length ? `<div class="space-y-2">${debts.prov.map(p => {
+              const open = cajaOpenCreditInvoices(p.key);
+              const od = open.filter(x => x.overdue);
+              return debtCard(escapeHTML(p.name), p.amount, `${open.length} factura(s) abierta(s)${od.length ? ` · <b class="text-red-700">${od.length} vencida(s)</b>` : ''}`,
+                `<button type="button" data-caja-act="pay-debt" data-key="${escapeHTML(p.key)}" class="text-[11px] font-bold text-[#13294B] underline">Abonar</button>`,
+                open.length ? `<div class="text-[11px] text-slate-600 border-t border-slate-200 pt-1.5">${open.map(x => `<div class="flex justify-between gap-2 ${x.overdue ? 'text-red-700 font-semibold' : ''}"><span class="truncate">${formatDateES(x.m.date)} · ${escapeHTML(x.m.doc || x.m.concept)}${x.m.dueDate ? ` · vence ${formatDateES(x.m.dueDate)}` : ''}</span><span class="whitespace-nowrap">${formatCOP(x.pending)}</span></div>`).join('')}</div>` : '');
+            }).join('')}</div>` : '<p class="text-xs text-slate-400 py-3">Sin deudas con proveedores. Las compras con "Crédito proveedor" aparecen aquí.</p>')}
+            ${card('🤝 Aportes de socios', 'Pagos que hicieron los socios con su dinero, pendientes de reembolso', debts.socios.length ? `<div class="space-y-2">${debts.socios.map(p => debtCard(escapeHTML(p.name), p.amount, 'aportado y no reembolsado',
+              `<button type="button" data-caja-act="pay-debt" data-key="${escapeHTML(p.key)}" class="text-[11px] font-bold text-[#13294B] underline">Reembolsar</button>`)).join('')}</div>` : '<p class="text-xs text-slate-400 py-3">Sin aportes registrados. Los pagos con "Aporte socios" aparecen aquí.</p>')}
+          </div>`;
+      }
+
+      /* ---------- Pestaña Arqueo ---------- */
+      function cajaCountTotal() {
+        const c = cajaUI.cnt;
+        return CAJA_DENOMS.reduce((s, v) => s + v * Math.max(0, Math.round(invParseNumber(c.denoms[v]))), 0) + Math.max(0, Math.round(invParseNumber(c.other)));
+      }
+      function cajaCountSummaryHTML() {
+        const expected = cajaBalances().get('efectivo') || 0;
+        const counted = cajaCountTotal();
+        const diff = counted - expected;
+        const touched = Object.values(cajaUI.cnt.denoms).some(v => String(v).trim() !== '') || String(cajaUI.cnt.other).trim() !== '';
+        return `
+          <div class="grid grid-cols-3 gap-3">
+            ${invTile('Según el sistema', formatCOP(expected), 'saldo de la caja en efectivo')}
+            ${invTile('Contado', formatCOP(counted), touched ? 'billetes + monedas' : 'escribe las cantidades')}
+            ${invTile('Diferencia', touched ? formatCOP(diff) : '—', !touched ? '' : diff === 0 ? '✓ Cuadra' : diff > 0 ? 'sobrante' : 'faltante', !touched ? 'text-slate-400' : diff === 0 ? 'text-[#006c10]' : 'text-red-700')}
+          </div>`;
+      }
+      function cajaRenderArqueo() {
+        const c = cajaUI.cnt;
+        const history = cajaSortMoves(cajaMoves().filter(m => m.type === 'arqueo')).reverse().slice(0, 30);
+        const today = todayISO();
+        const todayMoves = cajaActiveMoves().filter(m => m.date === today && cajaEffects(m).some(e => e.k === 'efectivo'));
+        const todayIn = todayMoves.reduce((s, m) => s + cajaEffects(m).filter(e => e.k === 'efectivo' && e.d > 0 && m.type !== 'arqueo').reduce((x, e) => x + e.d, 0), 0);
+        const todayOut = todayMoves.reduce((s, m) => s + cajaEffects(m).filter(e => e.k === 'efectivo' && e.d < 0 && m.type !== 'arqueo').reduce((x, e) => x - e.d, 0), 0);
+        return `
+          <div class="grid grid-cols-1 xl:grid-cols-5 gap-4">
+            <form id="cajaCountForm" class="xl:col-span-3 bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 space-y-3" novalidate>
+              <div>
+                <h3 class="font-display font-bold text-sm text-[#13294B]">Contar el efectivo</h3>
+                <p class="text-xs text-slate-500">Hoy entraron ${formatCOP(todayIn)} y salieron ${formatCOP(todayOut)} en efectivo. Cuenta billetes y monedas; si hay diferencia, al registrar el arqueo la caja queda ajustada a lo contado.</p>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                ${CAJA_DENOMS.map(v => `
+                  <label class="block rounded-xl border border-[#E9ECEF] bg-[#F4F6F9] px-2.5 py-2">
+                    <span class="text-[11px] font-bold text-[#13294B]">${v >= 1000 && v !== 1000 ? '💵' : '🪙'} ${formatCOP(v)}</span>
+                    <input data-caja-count="${v}" type="number" min="0" step="1" value="${escapeHTML(String(c.denoms[v] ?? ''))}" placeholder="0" class="${INV_INPUT} !py-1.5 mt-1" aria-label="Cantidad de ${formatCOP(v)}" />
+                  </label>`).join('')}
+                <label class="block rounded-xl border border-[#E9ECEF] bg-[#F4F6F9] px-2.5 py-2">
+                  <span class="text-[11px] font-bold text-[#13294B]">Otro valor</span>
+                  <input data-caja-count="other" type="text" inputmode="numeric" value="${escapeHTML(String(c.other))}" placeholder="$ 0" class="${INV_INPUT} !py-1.5 mt-1" aria-label="Otro valor contado" />
+                </label>
+              </div>
+              <div id="cajaCountSummary">${cajaCountSummaryHTML()}</div>
+              <label class="block"><span class="${INV_LABEL}">Observación (quién contó, explicación de la diferencia)</span>
+                <input data-caja-count="note" value="${escapeHTML(c.note)}" autocomplete="off" class="${INV_INPUT}" /></label>
+              <div class="flex flex-wrap justify-end gap-2">
+                <button type="button" data-caja-act="count-clear" class="${INV_BTN_GHOST}">Limpiar</button>
+                <button type="submit" class="${INV_BTN_PRIMARY} !px-5">✓ Registrar arqueo</button>
+              </div>
+            </form>
+            ${card('Historial de arqueos', 'Últimos 30', history.length ? `
+              <div class="overflow-x-auto"><table class="w-full text-xs">
+                <thead class="text-[10.5px] uppercase text-slate-500"><tr><th class="px-2 py-1.5 text-left">Fecha</th><th class="px-2 py-1.5 text-right">Sistema</th><th class="px-2 py-1.5 text-right">Contado</th><th class="px-2 py-1.5 text-right">Diferencia</th><th></th></tr></thead>
+                <tbody>${history.map(m => `<tr class="border-t border-slate-100 ${m.voided ? 'opacity-50 line-through' : ''}"><td class="px-2 py-1.5">${formatDateES(m.date)}${m.note ? `<div class="text-slate-400">${escapeHTML(m.note)}</div>` : ''}</td><td class="px-2 py-1.5 text-right">${formatCOP(m.expected)}</td><td class="px-2 py-1.5 text-right">${formatCOP(m.counted)}</td><td class="px-2 py-1.5 text-right font-bold ${m.diff === 0 ? 'text-[#006c10]' : 'text-red-700'}">${m.diff === 0 ? '✓' : formatCOP(m.diff)}</td><td class="px-1 text-right">${m.voided ? '' : `<button type="button" data-caja-act="void" data-id="${escapeHTML(m.id)}" class="${INV_BTN_ROW} !text-[#EB3C7D]">Anular</button>`}</td></tr>`).join('')}</tbody>
+              </table></div>` : '<p class="text-xs text-slate-400 py-3">Aún no hay arqueos. Lo ideal es hacer uno al cierre de cada día.</p>', 'xl:col-span-2')}
+          </div>`;
+      }
+      function cajaSubmitCount() {
+        const c = cajaUI.cnt;
+        const touched = Object.values(c.denoms).some(v => String(v).trim() !== '') || String(c.other).trim() !== '';
+        if (!touched) { showToast('Escribe cuántos billetes y monedas hay.', 'warning'); return; }
+        const date = todayISO();
+        const expected = cajaBalances(date).get('efectivo') || 0;
+        const counted = cajaCountTotal();
+        const diff = counted - expected;
+        const denoms = {};
+        CAJA_DENOMS.forEach(v => { const q = Math.round(invParseNumber(c.denoms[v])); if (q > 0) denoms[v] = q; });
+        const go = () => {
+          cajaAddMove({ type: 'arqueo', date, amount: Math.abs(diff), counted, expected, diff, denoms, note: invStr(c.note) });
+          cajaUI.cnt = { denoms: {}, other: '', note: '' };
+          renderCajaPanel();
+          showToast(diff === 0 ? `Arqueo registrado: la caja cuadra en ${formatCOP(counted)}.` : `Arqueo registrado con ${diff > 0 ? 'sobrante' : 'faltante'} de ${formatCOP(Math.abs(diff))}. La caja queda en ${formatCOP(counted)}.`, diff === 0 ? 'success' : 'warning');
+        };
+        if (diff === 0) go();
+        else openConfirmModal('Registrar arqueo con diferencia', `El sistema dice ${formatCOP(expected)} y se contaron ${formatCOP(counted)}: ${diff > 0 ? 'sobran' : 'faltan'} ${formatCOP(Math.abs(diff))}. Antes de ajustar, revisa si falta registrar algún cobro o pago en efectivo de hoy. ¿Ajustar la caja a lo contado?`, go);
+      }
+
+      /* ---------- Pestaña Configuración ---------- */
+      function cajaRenderConfig() {
+        const cfg = cajaConfig();
+        const initials = cajaSortMoves(cajaMoves().filter(m => m.type === 'saldo_inicial')).reverse();
+        const accOpts = [...Object.entries(CAJA_ACCOUNTS).map(([k, a]) => [k, `${a.icon} ${a.label}`]), ['tarjeta', '💳 Deuda actual de la tarjeta de crédito']];
+        return `
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            ${card('🏁 Saldos iniciales', 'Lo que había el día que empezaste a usar la caja. Para deudas con proveedores anteriores, registra un egreso con "Crédito proveedor".', `
+              <form id="cajaInitForm" class="grid grid-cols-2 sm:grid-cols-6 gap-3 items-end" novalidate>
+                <label class="block col-span-2 sm:col-span-3"><span class="${INV_LABEL}">Cuenta</span><select name="account" class="${INV_INPUT}">${accOpts.map(([k, l]) => `<option value="${k}">${escapeHTML(l)}</option>`).join('')}</select></label>
+                <label class="block"><span class="${INV_LABEL}">Valor</span><input name="amount" type="text" inputmode="numeric" placeholder="$ 0" class="${INV_INPUT}" /></label>
+                <label class="block col-span-1 sm:col-span-2"><span class="${INV_LABEL}">Fecha</span><input name="date" type="date" value="${escapeHTML(cfg.startDate || todayISO())}" class="${INV_INPUT}" /></label>
+                <div class="col-span-2 sm:col-span-6 flex justify-end"><button type="submit" class="${INV_BTN_PRIMARY}">Registrar saldo inicial</button></div>
+              </form>
+              ${initials.length ? `<div class="mt-3 overflow-x-auto"><table class="w-full text-xs"><tbody>${initials.map(m => `<tr class="border-t border-slate-100 ${m.voided ? 'opacity-50 line-through' : ''}"><td class="px-2 py-1.5">${formatDateES(m.date)}</td><td class="px-2 py-1.5">${escapeHTML(cajaMethodText(m))}</td><td class="px-2 py-1.5 text-right font-bold">${formatCOP(m.amount)}</td><td class="px-1 text-right">${m.voided ? '' : `<button type="button" data-caja-act="void" data-id="${escapeHTML(m.id)}" class="${INV_BTN_ROW} !text-[#EB3C7D]">Anular</button>`}</td></tr>`).join('')}</tbody></table></div>` : ''}`)}
+            ${card('📅 Inicio de la caja', 'Desde esta fecha la caja vigila OT entregadas sin pagar y compras sin pago. Lo anterior se considera ya liquidado.', `
+              <form id="cajaStartForm" class="flex flex-wrap items-end gap-2" novalidate>
+                <label class="block"><span class="${INV_LABEL}">Fecha de inicio</span><input name="startDate" type="date" value="${escapeHTML(cfg.startDate || todayISO())}" max="${todayISO()}" class="${INV_INPUT} !w-auto" /></label>
+                <button type="submit" class="${INV_BTN_NAVY}">Guardar</button>
+              </form>
+              ${cfg.dismissed.length ? `<p class="text-[11px] text-slate-500 mt-3">${cfg.dismissed.length} OT o compra(s) marcadas como "ya estaba pagada". <button type="button" data-caja-act="undismiss" class="underline font-semibold text-[#13294B]">Volver a mostrarlas</button></p>` : ''}`)}
+            ${card('🤝 Socios', 'Personas que pueden pagar compras con su propio dinero (aparecen al registrar un "Aporte socios")', `
+              <form id="cajaPartnerForm" class="flex flex-wrap items-end gap-2" novalidate>
+                <label class="block flex-1 min-w-[180px]"><span class="${INV_LABEL}">Nombre del socio</span><input name="partner" autocomplete="off" class="${INV_INPUT}" /></label>
+                <button type="submit" class="${INV_BTN_NAVY}">+ Agregar</button>
+              </form>
+              <div class="flex flex-wrap gap-2 mt-3">${cfg.partners.map(p => `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-100 text-violet-800 text-xs font-bold">${escapeHTML(p)}<button type="button" data-caja-act="partner-del" data-name="${escapeHTML(p)}" aria-label="Quitar ${escapeHTML(p)}" class="text-violet-500 hover:text-red-700">✕</button></span>`).join('') || '<span class="text-xs text-slate-400">Sin socios registrados.</span>'}</div>`)}
+            ${card('💳 Link de pagos', 'Comisión aproximada que cobra la pasarela (sugiere la comisión al registrar el abono al banco)', `
+              <form id="cajaFeeForm" class="flex flex-wrap items-end gap-2" novalidate>
+                <label class="block"><span class="${INV_LABEL}">Comisión + retenciones (%)</span><input name="pct" type="text" inputmode="decimal" value="${escapeHTML(String(cfg.linkFeePct || ''))}" placeholder="Ej. 3,5" class="${INV_INPUT} !w-32" /></label>
+                <button type="submit" class="${INV_BTN_NAVY}">Guardar</button>
+              </form>`)}
+            ${card('⬇️ Respaldo', 'Descarga todos los movimientos de la caja', `
+              <div class="flex flex-wrap gap-2">
+                <button type="button" data-caja-act="export-csv-all" class="${INV_BTN_GHOST}">⬇️ Todos los movimientos (CSV)</button>
+                <button type="button" data-caja-act="export-json" class="${INV_BTN_GHOST}">⬇️ Respaldo JSON</button>
+              </div>`)}
+          </div>`;
+      }
+
+      /* ---------- Exportar ---------- */
+      function cajaExportCSV(list, filename) {
+        const lines = [['Fecha', 'Tipo', 'Detalle', 'Medio / forma de pago', 'Categoría', 'OT', 'Proveedor / tercero', 'NIT', 'Socio', 'Factura / soporte', 'Referencia', 'Valor', 'Comisión',
+          'Efecto caja', 'Efecto banco', 'Efecto link de pagos', 'Efecto deudas', 'Vence', 'Observación', 'Estado']];
+        cajaSortMoves([...list]).forEach(m => {
+          const eff = cajaEffects({ ...m, voided: false });
+          const on = (k) => eff.filter(e => e.k === k).reduce((s, e) => s + e.d, 0);
+          const debt = eff.filter(e => !CAJA_ACCOUNTS[e.k]).map(e => `${cajaKeyLabel(e.k)} ${e.d >= 0 ? '+' : '-'}${Math.abs(e.d)}`).join(' | ');
+          lines.push([m.date, CAJA_TYPES[m.type]?.label || m.type, cajaMoveDetail(m), cajaMethodText(m), m.type === 'egreso' ? (CAJA_CATEGORIES[m.category] || '') : '', m.orderLabel,
+            m.type === 'ingreso' ? m.payee : cajaMovePayee(m), m.supplierNit, m.partner, m.doc, m.ref, m.type === 'arqueo' ? m.diff : m.amount, m.fee || '',
+            on('efectivo'), on('banco'), on('pasarela'), debt, m.dueDate, m.note, m.voided ? 'Anulado' : 'Vigente']);
+        });
+        invDownloadCSV(lines, filename);
+        showToast(`Descargados ${lines.length - 1} movimiento(s) de caja.`, 'success');
+      }
+
+      /* ---------- Eventos ---------- */
+      function cajaHandleClick(e) {
+        const tabBtn = e.target.closest('[data-caja-tab]');
+        if (tabBtn) { cajaUI.tab = tabBtn.dataset.cajaTab; renderCajaPanel(); document.getElementById('cajaScroller')?.scrollTo(0, 0); return; }
+        const a = e.target.closest('[data-caja-act]');
+        if (!a || a.disabled) return;
+        const act = a.dataset.cajaAct;
+        if (!admin.unlocked) {
+          if (!CAJA_OPERATOR_ACTS.includes(act)) return;
+          if (act === 'kind' && !CAJA_OPERATOR_KINDS.includes(a.dataset.kind)) return;
+          if (['kind', 'set', 'clear-form'].includes(act) && !cajaUI.operator) return;
+        }
+        const goForm = (kind, draft) => {
+          cajaUI.kind = kind;
+          cajaUI.drafts[kind] = { ...cajaDefaultDraft(kind), ...draft };
+          cajaUI.tab = 'movimientos';
+          renderCajaPanel();
+          document.getElementById('cajaScroller')?.scrollTo(0, 0);
+          setTimeout(() => document.querySelector('#cajaMoveForm [name="amount"]')?.focus(), 30);
+        };
+        switch (act) {
+          case 'close': closeCajaPanel(); break;
+          case 'lock':
+            cajaUI.operator = false;
+            lockAdminPanel(false);
+            cajaUI.lockDirty = true;
+            renderCajaPanel();
+            showToast('Caja, inventario y Panel Admin bloqueados.', 'info');
+            break;
+          case 'open-admin': cajaUI.returnFocus = null; closeCajaPanel(); openAdminPanel(); break;
+          case 'operator-on':
+            cajaUI.operator = true;
+            if (!CAJA_OPERATOR_KINDS.includes(cajaUI.kind)) cajaUI.kind = 'ingreso';
+            renderCajaPanel();
+            setTimeout(() => document.querySelector('#cajaMoveForm [name="amount"]')?.focus(), 30);
+            break;
+          case 'operator-off':
+            cajaUI.operator = false;
+            cajaUI.lockDirty = true;
+            renderCajaPanel();
+            cajaRefreshLockFromCloud();
+            break;
+          case 'copy-sql': {
+            const sqlText = document.getElementById('cloudRepairSqlCode')?.textContent || '';
+            navigator.clipboard.writeText(sqlText)
+              .then(() => showToast('SQL copiado. Pégalo en el SQL Editor de Supabase y pulsa Run.', 'success'))
+              .catch(() => showToast('No se pudo copiar. Ábrelo en "Revisar Nube → SQL de instalación".', 'warning'));
+            break;
+          }
+          case 'tab': cajaUI.tab = a.dataset.tab; renderCajaPanel(); document.getElementById('cajaScroller')?.scrollTo(0, 0); break;
+          case 'period': cajaUI.period = a.dataset.period; renderCajaPanel(); break;
+          case 'new': goForm(a.dataset.kind, {}); break;
+          case 'kind': cajaUI.kind = a.dataset.kind; renderCajaPanel(); break;
+          case 'set': {
+            const d = cajaDraft();
+            d[a.dataset.field] = a.dataset.value;
+            renderCajaPanel();
+            break;
+          }
+          case 'clear-form': cajaUI.drafts[cajaUI.kind] = cajaDefaultDraft(cajaUI.kind); renderCajaPanel(); break;
+          case 'unlink-source': cajaDraft('egreso').sourceKey = ''; renderCajaPanel(); break;
+          case 'preset': {
+            const p = a.dataset.preset;
+            const b = cajaBalances();
+            if (p === 'consignar') goForm('traslado', { from: 'efectivo', to: 'banco' });
+            else if (p === 'retiro') goForm('traslado', { from: 'banco', to: 'efectivo' });
+            else {
+              const link = Math.max(0, Math.round(b.get('pasarela') || 0));
+              const pct = cajaConfig().linkFeePct;
+              goForm('traslado', { from: 'pasarela', to: 'banco', amount: link ? String(link) : '', fee: link && pct ? String(Math.round(link * pct / 100)) : '', note: 'Abono de la pasarela de pagos' });
+            }
+            break;
+          }
+          case 'open-order': cajaOpenOrder(a.dataset.order); break;
+          case 'charge': {
+            const o = state.orders.find(x => x.id === a.dataset.order);
+            if (!o) break;
+            const st = cajaOrderStatus(o);
+            goForm('ingreso', { orderId: o.id, amount: st.pending > 0 ? String(st.pending) : '', method: cajaDraft('ingreso').method });
+            break;
+          }
+          case 'pay-source': {
+            const p = cajaPayables().find(x => x.key === a.dataset.key);
+            if (!p) break;
+            goForm('egreso', { supplierNit: p.nit, payee: p.payee, amount: String(p.pending), doc: p.doc, category: p.category, orderId: p.orderId, sourceKey: p.key,
+              concept: p.kind === 'liq' ? p.items[0] : `${p.kind === 'req' ? `Compra ${p.orderLabel}` : CAJA_PAYABLE_KIND[p.kind]}: ${p.items.slice(0, 3).join(', ')}`.slice(0, 140) });
+            break;
+          }
+          case 'pay-debt': {
+            const key = a.dataset.key;
+            const owed = Math.max(0, Math.round(cajaBalances().get(key) || 0));
+            goForm('pago_deuda', { target: key, amount: owed ? String(owed) : '' });
+            break;
+          }
+          case 'dismiss': {
+            const key = a.dataset.key;
+            const label = key.startsWith('ot:') ? 'Esta OT dejará de aparecer como pendiente de cobro (no se registra ningún ingreso en la caja).' : 'Esta compra dejará de aparecer como pendiente de pago (no se registra ningún egreso en la caja).';
+            openConfirmModal('Marcar como ya pagada', `${label} Úsalo solo para lo que se liquidó antes de empezar a usar la caja. Se puede deshacer en ⚙️ Configuración.`, () => {
+              const cfg = cajaConfig();
+              cajaSaveConfig({ dismissed: [...new Set([...cfg.dismissed, key])] });
+            });
+            break;
+          }
+          case 'undismiss': cajaSaveConfig({ dismissed: [] }); showToast('Se volvieron a mostrar las OT y compras marcadas como pagadas.', 'success'); break;
+          case 'void': {
+            const m = loadCajaStore().moves.find(x => x.id === a.dataset.id);
+            if (!m) break;
+            openConfirmModal('Anular movimiento', `Se anulará: ${CAJA_TYPES[m.type]?.label || m.type} de ${formatCOP(m.type === 'arqueo' ? m.diff : m.amount)} (${formatDateES(m.date)}) · ${cajaMoveDetail(m)}. Los saldos se recalculan y el movimiento queda tachado.`,
+              () => { cajaVoidMove(m.id); showToast('Movimiento anulado.', 'success'); });
+            break;
+          }
+          case 'export-csv': cajaExportCSV(cajaFilteredMoves(), `Caja_movimientos_${todayISO()}.csv`); break;
+          case 'export-csv-all': cajaExportCSV(cajaMoves(), `Caja_todos_${todayISO()}.csv`); break;
+          case 'export-json': {
+            const strip = (o) => { const { _cloudSyncedAt, ...rest } = o; return rest; };
+            const moves = loadCajaStore().moves.map(strip);
+            triggerBlobDownload(new Blob([JSON.stringify({ app: 'tumecanico-caja', version: 1, exportedAt: new Date().toISOString(), moves }, null, 1)], { type: 'application/json' }), `Respaldo_Caja_${todayISO()}.json`);
+            showToast(`Respaldo descargado: ${moves.length} registro(s).`, 'success');
+            break;
+          }
+          case 'count-clear': cajaUI.cnt = { denoms: {}, other: '', note: '' }; renderCajaPanel(); break;
+          case 'partner-del': {
+            const cfg = cajaConfig();
+            cajaSaveConfig({ partners: cfg.partners.filter(p => p !== a.dataset.name) });
+            break;
+          }
+        }
+      }
+      function cajaHandleInput(e) {
+        const t = e.target;
+        if (t.matches('[data-caja-filter]') && (t.type === 'search' || t.type === 'text')) {
+          const [g, k] = t.dataset.cajaFilter.split('.');
+          if (cajaUI[g]) cajaUI[g][k] = t.value;
+          cajaRerenderKeepFocus(t);
+          return;
+        }
+        if (t.matches('[data-caja-count]')) {
+          const k = t.dataset.cajaCount;
+          if (k === 'other') cajaUI.cnt.other = t.value;
+          else if (k === 'note') { cajaUI.cnt.note = t.value; return; }
+          else cajaUI.cnt.denoms[k] = t.value;
+          const sum = document.getElementById('cajaCountSummary');
+          if (sum) sum.innerHTML = cajaCountSummaryHTML();
+          return;
+        }
+        if (t.form?.id === 'cajaMoveForm' && t.hasAttribute('data-caja-draft') && t.tagName !== 'SELECT') {
+          cajaDraft()[t.name] = t.value;
+          // En traslados, la comisión sugerida y el texto de resumen dependen del valor
+          if (cajaUI.kind === 'traslado' && (t.name === 'amount' || t.name === 'fee')) {
+            const d = cajaDraft();
+            if (t.name === 'amount' && d.from === 'pasarela' && !d._feeTouched) {
+              const pct = cajaConfig().linkFeePct;
+              const amt = Math.round(invParseNumber(d.amount));
+              if (pct && amt) { d.fee = String(Math.round(amt * pct / 100)); const fe = t.form.elements.fee; if (fe) fe.value = d.fee; }
+            }
+            if (t.name === 'fee') d._feeTouched = true;
+          }
+        }
+      }
+      function cajaHandleChange(e) {
+        const t = e.target;
+        if (t.matches('[data-caja-filter]') && t.type !== 'search' && t.type !== 'text') {
+          const path = t.dataset.cajaFilter;
+          if (path.includes('.')) { const [g, k] = path.split('.'); if (cajaUI[g]) cajaUI[g][k] = t.value; }
+          else cajaUI[path] = t.value;
+          renderCajaPanel();
+          return;
+        }
+        if (t.form?.id === 'cajaMoveForm' && t.hasAttribute('data-caja-draft')) {
+          const d = cajaDraft();
+          d[t.name] = t.value;
+          if (t.tagName !== 'SELECT') return;
+          // Al elegir la OT o la deuda se propone el saldo pendiente
+          if (cajaUI.kind === 'ingreso' && t.name === 'orderId') {
+            const o = state.orders.find(x => x.id === t.value);
+            d.amount = o ? String(Math.max(0, cajaOrderStatus(o).pending)) : '';
+          }
+          if (cajaUI.kind === 'pago_deuda' && t.name === 'target') d.amount = String(Math.max(0, Math.round(cajaBalances().get(t.value) || 0))) || '';
+          if (cajaUI.kind === 'egreso' && t.name === 'supplierNit' && t.value) d.payee = '';
+          renderCajaPanel();
+          document.querySelector(`#cajaMoveForm [name="${t.name}"]`)?.focus();
+        }
+      }
+      function cajaHandleSubmit(e) {
+        const form = e.target;
+        if (!form?.id?.startsWith('caja')) return;
+        e.preventDefault();
+        if (form.id === 'cajaLockForm') { cajaSubmitLock(form); return; }
+        if (!invIsUnlocked()) {
+          // Sin contraseña solo se registran cobros y pagos (modo registro)
+          if (form.id === 'cajaMoveForm' && cajaUI.operator && CAJA_OPERATOR_KINDS.includes(cajaUI.kind)) { cajaSubmitMoveForm(form); return; }
+          cajaUI.lockDirty = true; renderCajaPanel(); return;
+        }
+        if (form.id === 'cajaMoveForm') cajaSubmitMoveForm(form);
+        else if (form.id === 'cajaCountForm') cajaSubmitCount();
+        else if (form.id === 'cajaInitForm') {
+          const account = form.elements.account.value;
+          const amount = Math.round(invParseNumber(form.elements.amount.value));
+          const date = isValidISO(form.elements.date.value) ? form.elements.date.value : todayISO();
+          if (!(amount > 0)) { showToast('Escribe el valor del saldo inicial.', 'warning'); form.elements.amount.focus(); return; }
+          const prev = cajaActiveMoves().find(m => m.type === 'saldo_inicial' && m.account === account);
+          const save = () => {
+            cajaAddMove({ type: 'saldo_inicial', account, amount, date, note: '' });
+            showToast(`Saldo inicial registrado: ${formatCOP(amount)} en ${account === 'tarjeta' ? 'deuda de la tarjeta' : CAJA_ACCOUNTS[account].short}.`, 'success');
+          };
+          if (prev) openConfirmModal('Ya hay un saldo inicial', `Esa cuenta ya tiene un saldo inicial de ${formatCOP(prev.amount)} (${formatDateES(prev.date)}). Se sumará otro de ${formatCOP(amount)}. Si querías corregirlo, anula el anterior primero. ¿Registrar de todos modos?`, save);
+          else save();
+        } else if (form.id === 'cajaStartForm') {
+          const v = form.elements.startDate.value;
+          if (!isValidISO(v) || v > todayISO()) { showToast('Elige una fecha válida (hoy o antes).', 'warning'); return; }
+          cajaSaveConfig({ startDate: v });
+          showToast(`La caja vigila cobros y pagos desde el ${formatDateES(v)}.`, 'success');
+        } else if (form.id === 'cajaPartnerForm') {
+          const name = invStr(form.elements.partner.value);
+          if (!name) return;
+          const cfg = cajaConfig();
+          if (cfg.partners.some(p => p.toLowerCase() === name.toLowerCase())) { showToast('Ese socio ya está en la lista.', 'info'); return; }
+          cajaSaveConfig({ partners: [...cfg.partners, name] });
+          setTimeout(() => document.querySelector('#cajaPartnerForm [name="partner"]')?.focus(), 30);
+        } else if (form.id === 'cajaFeeForm') {
+          const pct = invParseNumber(form.elements.pct.value);
+          if (!(pct >= 0 && pct < 30)) { showToast('Escribe un porcentaje entre 0 y 30.', 'warning'); return; }
+          cajaSaveConfig({ linkFeePct: pct });
+          showToast('Comisión del link de pagos guardada.', 'success');
+        }
+      }
+
+      /* ---------- Tarjeta "Pagos del cliente" dentro de la Orden de Servicio ---------- */
+      function cajaOrderCardHTML(order) {
+        const st = cajaOrderStatus(order);
+        const pct = st.total > 0 ? Math.min(100, Math.round(st.paid / st.total * 100)) : 0;
+        const state_ = st.total <= 0 ? 'Sin valor' : st.pending < 1 && st.pending > -1 ? 'Pagada' : st.pending < 0 ? 'Saldo a favor' : st.paid > 0 ? 'Abono parcial' : 'Sin pagos';
+        const tone = state_ === 'Pagada' ? 'bg-emerald-100 text-emerald-800' : state_ === 'Saldo a favor' ? 'bg-sky-100 text-sky-800' : st.delivered && st.pending >= 1 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800';
+        return `
+          <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 class="font-display font-bold text-sm sm:text-base text-[#13294B] flex items-center gap-2">
+                <span class="w-1.5 h-5 rounded-full bg-[#EB3C7D]"></span> 💰 Pagos del cliente
+                <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold ${tone}">${state_}</span>
+              </h2>
+              <div class="flex flex-wrap gap-2">
+                ${st.list.length ? '<button type="button" data-os-caja="history" class="px-3.5 py-2 rounded-xl bg-[#F4F6F9] hover:bg-slate-200 text-[#13294B] font-semibold text-xs transition">Ver en caja</button>' : ''}
+                <button type="button" data-os-caja="charge" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-xs shadow transition">+ Registrar pago</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-3 text-center">
+              <div class="rounded-xl bg-[#F4F6F9] px-2 py-2"><div class="text-[10px] uppercase font-bold text-slate-500">Total OT</div><div class="font-display font-extrabold text-[#13294B]">${formatCOP(st.total)}</div></div>
+              <div class="rounded-xl bg-emerald-50 px-2 py-2"><div class="text-[10px] uppercase font-bold text-slate-500">Pagado</div><div class="font-display font-extrabold text-[#006c10]">${formatCOP(st.paid)}</div></div>
+              <div class="rounded-xl ${st.pending >= 1 ? 'bg-[#FDE8F2]' : 'bg-[#F4F6F9]'} px-2 py-2"><div class="text-[10px] uppercase font-bold text-slate-500">${st.pending < 0 ? 'A favor del cliente' : 'Saldo'}</div><div class="font-display font-extrabold ${st.pending >= 1 ? 'text-[#EB3C7D]' : 'text-[#13294B]'}">${formatCOP(Math.abs(st.pending))}</div></div>
+            </div>
+            <div class="mt-2.5 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${pct}%"></div></div>
+            ${st.list.length ? `<ul class="mt-3 divide-y divide-slate-100 text-xs">${st.list.map(m => `
+              <li class="flex flex-wrap items-center justify-between gap-2 py-1.5"><span>${formatDateES(m.date)} · ${CAJA_IN_METHODS[m.method]?.icon || ''} ${escapeHTML(CAJA_IN_METHODS[m.method]?.short || m.method)}${m.ref ? ` · ref. ${escapeHTML(m.ref)}` : ''}${m.concept ? ` · ${escapeHTML(m.concept)}` : ''}</span><b class="text-[#006c10]">${formatCOP(m.amount)}</b></li>`).join('')}</ul>`
+              : `<p class="mt-3 text-xs text-slate-500">${st.delivered ? '⚠️ La OT está entregada y no tiene pagos registrados.' : 'Registra aquí anticipos y abonos: transferencia, efectivo o tarjeta con link de pagos.'}</p>`}
+          </div>`;
+      }
+      function cajaRefreshOrderCard(order) {
+        const mount = document.getElementById('osPaymentsMount');
+        if (!mount || mount.dataset.orderId !== order?.id) return;
+        mount.innerHTML = cajaOrderCardHTML(order);
+      }
+      function mountCajaOrderCard(container, order) {
+        const mount = container.querySelector('#osPaymentsMount');
+        if (!mount) return;
+        mount.dataset.orderId = order.id;
+        mount.innerHTML = cajaOrderCardHTML(order);
+        mount.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-os-caja]');
+          if (!btn) return;
+          const st = cajaOrderStatus(order);
+          if (btn.dataset.osCaja === 'charge') {
+            // Sin sesión de administrador se abre directo el modo registro (no pide contraseña)
+            openCajaPanel({ kind: 'ingreso', operator: !admin.unlocked, draft: { orderId: order.id, amount: st.pending > 0 ? String(st.pending) : '', method: cajaDraft('ingreso').method } });
+          } else {
+            cajaUI.mov = { q: order.orderNumber, type: 'ingreso', account: 'all', from: '', to: '' };
+            openCajaPanel({ tab: 'movimientos' });
+          }
+        });
+      }
+
+      /* =========================================================================
          13. PESTAÑA 4: REPORTE TÉCNICO E HISTORIA CLÍNICA
          ========================================================================= */
       function renderTabReport(mount, order) {
@@ -8220,7 +10034,7 @@ notify pgrst, 'reload schema';</pre>
                 <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:11px; text-transform:uppercase; color:#13294B; margin-bottom:5px; display:flex; align-items:center; justify-content:space-between;">
                   <span style="display:flex; align-items:center; gap:6px;">
                     <span style="width:7px; height:7px; border-radius:99px; background:#13294B; display:inline-block;"></span>
-                    2. Repuestos Implementados — Costo, Venta y Margen Bruto (IVA Incluido)
+                    2. Repuestos y Subcontratados — Costo, Venta y Margen Bruto (IVA Incluido)
                   </span>
                   <span style="font-size:10px; color:${marginColor};">Margen Bruto General Repuestos: ${marginPctStr}</span>
                 </div>
@@ -8243,7 +10057,7 @@ notify pgrst, 'reload schema';</pre>
                       return `
                         <tr style="background:${i % 2 === 0 ? '#FFFFFF' : '#F8FAFC'}; border-bottom:1px solid #E9ECEF;">
                           <td style="padding:5px; text-align:center; font-weight:700; color:#13294B;">${p.qty}</td>
-                          <td style="padding:5px 8px; font-weight:600; color:#2B2D42;">${escapeHTML(p.description || 'Repuesto')} ${p.brandRef ? `<span style="color:#64748B; font-weight:400;">(${escapeHTML(p.brandRef)})</span>` : ''}</td>
+                          <td style="padding:5px 8px; font-weight:600; color:#2B2D42;">${escapeHTML(p.description || 'Repuesto')} ${p.brandRef ? `<span style="color:#64748B; font-weight:400;">(${escapeHTML(p.brandRef)})</span>` : ''}${isSubPartRow(p) ? `<div style="font-size:9px; font-weight:700; color:#1E3A68;">🔧 Subcontratado${p.subSupplier ? ` · ${escapeHTML(p.subSupplier)}` : ''}</div>` : ''}</td>
                           <td style="padding:5px 8px; text-align:right; color:#475569;">${formatCOP(p.rowTotalCost)}</td>
                           <td style="padding:5px 8px; text-align:right; font-weight:700; color:#13294B;">${formatCOP(p.rowTotalSale)}</td>
                           <td style="padding:5px 8px; text-align:right; font-weight:700; color:${p.rowProfit < 0 ? '#EB3C7D' : '#059669'};">${formatCOP(p.rowProfit)}</td>
@@ -8543,7 +10357,7 @@ notify pgrst, 'reload schema';</pre>
             return `<div style="font-weight:700; color:#13294B;">${escapeHTML(reqSourceShort(it))}</div>${trace ? `<div style="color:#64748B;">${escapeHTML(trace)}</div>` : ''}`;
           }
           return `
-            <div style="font-weight:700; color:#13294B;">Compra directa</div>
+            <div style="font-weight:700; color:#13294B;">${it.subcontract ? 'Trabajo subcontratado' : 'Compra directa'}</div>
             <div style="color:#475569;">${escapeHTML(it.supplier || 'Proveedor sin registrar')}</div>
             <div style="color:#64748B;">NIT ${escapeHTML(it.supplierNit || '—')} · Fact. N° ${escapeHTML(it.invoiceNumber || '—')}</div>`;
         };
@@ -9373,6 +11187,7 @@ notify pgrst, 'reload schema';</pre>
         renderOrdersSidebar();
         renderActiveOrderShell();
         updateInvHeaderBadge();
+        updateCajaHeaderBadge();
       }
 
       /* =========================================================================
@@ -9412,6 +11227,7 @@ notify pgrst, 'reload schema';</pre>
           }
         });
         document.getElementById('btnOpenInventory')?.addEventListener('click', () => openInventoryPanel());
+        document.getElementById('btnOpenCaja')?.addEventListener('click', () => openCajaPanel());
         document.getElementById('btnCloudRunTest')?.addEventListener('click', runCloudDiagnostics);
         document.getElementById('btnToggleSqlSection')?.addEventListener('click', () => {
           const sec = document.getElementById('cloudDiagSqlSection');
@@ -9945,7 +11761,7 @@ notify pgrst, 'reload schema';`;
       const GOAL_ITEMS = [
         { key: 'parts', label: 'Ventas de repuestos', unit: 'cop', hint: 'Venta neta mensual (sin IVA)' },
         { key: 'labor', label: 'Ventas de mano de obra', unit: 'cop', hint: 'Venta neta mensual (sin IVA)' },
-        { key: 'margin', label: 'Margen bruto', unit: 'pct', hint: '% de utilidad bruta sobre ventas netas' }
+        { key: 'margin', label: 'Margen repuestos y subcontratados', unit: 'pct', hint: '% de utilidad sobre la venta neta de repuestos y servicios subcontratados' }
       ];
       function getGoals() {
         const base = { parts: 0, labor: 0, margin: 0 };
@@ -9979,7 +11795,7 @@ notify pgrst, 'reload schema';`;
         const goals = getGoals();
         const items = GOAL_ITEMS.map(g => {
           if (g.unit === 'pct') {
-            const actual = sum.grossMarginPct;
+            const actual = sum.partsMarginPct;
             const target = goals.margin || 0;
             const pct = target > 0 && actual !== null ? (actual / target) * 100 : (target > 0 ? 0 : null);
             return { ...g, actual, target, monthly: target, pct, status: goalStatus(pct) };
@@ -10079,6 +11895,7 @@ notify pgrst, 'reload schema';`;
         if (showLock) showAdminLockScreen();
         // El inventario comparte la sesión: si está abierto, vuelve a la pantalla de contraseña
         if (invUI.open) { invUI.lockDirty = true; renderInventoryPanel(); }
+        if (cajaUI.open) { cajaUI.lockDirty = true; renderCajaPanel(); }
       }
 
       // Decide si el formulario de acceso se puede usar según el estado de la nube
@@ -10441,7 +12258,7 @@ notify pgrst, 'reload schema';`;
             complete: end >= mr.to,
             sum: mSum, fixedFull, beFull, goals, goalFull, daily, daysInMonth,
             goalItems: GOAL_ITEMS.map(g => {
-              if (g.unit === 'pct') return { key: g.key, actual: mSum.grossMarginPct, target: goals.margin, pct: goals.margin > 0 && mSum.grossMarginPct !== null ? (mSum.grossMarginPct / goals.margin) * 100 : null };
+              if (g.unit === 'pct') return { key: g.key, actual: mSum.partsMarginPct, target: goals.margin, pct: goals.margin > 0 && mSum.partsMarginPct !== null ? (mSum.partsMarginPct / goals.margin) * 100 : null };
               const actual = g.key === 'parts' ? mSum.netParts : mSum.netLabor;
               const target = (goals[g.key] || 0) * fullMonths;
               return { key: g.key, actual, target, pct: target > 0 ? (actual / target) * 100 : null };
@@ -10654,6 +12471,8 @@ notify pgrst, 'reload schema';`;
           return { name, count: list.length, netBase: list.reduce((s, r) => s + r.netBase, 0) };
         }).filter(p => p.count > 0);
         const grossMarginPct = t.netBase > 0 ? (t.grossProfit / t.netBase) * 100 : null;
+        // Margen que se reporta: solo venta de repuestos (la mano de obra no tiene costo directo registrado)
+        const partsMarginPct = t.netParts > 0 ? ((t.netParts - t.partsCost) / t.netParts) * 100 : null;
         const months = monthsInRange(from, to);
 
         // Punto de equilibrio del rango (margen del rango; si no hay, el histórico desde el inicio del análisis)
@@ -10685,12 +12504,13 @@ notify pgrst, 'reload schema';`;
         return {
           from, to, rows, totals: t,
           grossMarginPct,
+          partsMarginPct,
           avgTicket: rows.length ? t.netBase / rows.length : null,
           fixedPeriod,
           operatingProfit: t.grossProfit - fixedPeriod,
           breakevenRevenue,
           series, seriesByDay: nDays <= 62,
-          goalProgress: computeGoalProgress({ netParts: t.netParts, netLabor: t.netLabor, grossMarginPct }, months),
+          goalProgress: computeGoalProgress({ netParts: t.netParts, netLabor: t.netLabor, partsMarginPct }, months),
           days: nDays,
           byPerson,
           missingBilling: rows.filter(r => !r.einv.complete).length,
@@ -10926,7 +12746,7 @@ notify pgrst, 'reload schema';`;
                 ${tile('Órdenes cerradas', String(data.rows.length), data.avgTicket ? `Ticket prom. ${formatCOP(data.avgTicket)}` : '')}
                 ${tile('Total facturado (IVA inc.)', formatCOP(t.total), `IVA 19%: ${formatCOP(t.iva)}`)}
                 ${tile('Ingresos netos (sin IVA)', formatCOP(t.netBase), `M.O. ${formatCOP(t.netLabor)} · Rep. ${formatCOP(t.netParts)}`)}
-                ${tile('Utilidad bruta', formatCOP(t.grossProfit), `Margen ${fmtPct(data.grossMarginPct)} · costo rep. ${formatCOP(t.partsCost)}`, t.grossProfit >= 0 ? '#047857' : '#B91C1C')}
+                ${tile('Utilidad bruta', formatCOP(t.grossProfit), `Margen repuestos ${fmtPct(data.partsMarginPct)} · costo rep. ${formatCOP(t.partsCost)}`, t.grossProfit >= 0 ? '#047857' : '#B91C1C')}
               </div>
 
               ${buildReportDashboardHTML(data, opGood)}
@@ -11214,7 +13034,7 @@ notify pgrst, 'reload schema';`;
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">${rows}</div>
           <p class="mt-2 text-[11px] text-slate-400">${gp.hasAny
             ? `Arriba: ritmo del período (metas mensuales ajustadas a los días elegidos). Abajo, en azul: lo acumulado en ${escapeHTML(ma.label)} frente a la meta del mes completo. El margen se compara directamente. Se guardan solas y se sincronizan con Supabase.`
-            : 'Escribe tus metas mensuales de venta (sin IVA) y el margen bruto que esperas lograr; el avance se calcula solo.'}</p>`;
+            : 'Escribe tus metas mensuales de venta (sin IVA) y el margen que esperas en la venta de repuestos; el avance se calcula solo.'}</p>`;
       }
 
       function renderAdminDashboard() {
@@ -11231,7 +13051,7 @@ notify pgrst, 'reload schema';`;
 
         const kpis = [
           kpiTile({ label: 'Ingresos netos (sin IVA)', value: formatCOP(s.netRevenue), sub: `${s.count} orden(es) entregada(s) · ${escapeHTML(d.period.label)}` }),
-          kpiTile({ label: 'Utilidad bruta', value: formatCOP(s.grossProfit), sub: `Margen bruto ${fmtPct(s.grossMarginPct)} · repuestos ${fmtPct(s.partsMarginPct)}` }),
+          kpiTile({ label: 'Margen repuestos y subcontratados', value: fmtPct(s.partsMarginPct), sub: `Utilidad ${formatCOP(s.netParts - s.netPartsCost)} · venta ${formatCOP(s.netParts)} − costo ${formatCOP(s.netPartsCost)} (sin IVA)` }),
           kpiTile({ label: 'Costos fijos del período', value: formatCOP(d.fixedPeriod), sub: `${formatCOP(d.fixedMonthly)}/mes prorrateado a ${d.period.days} día(s)` }),
           kpiTile({
             label: 'Utilidad operativa',
@@ -11289,7 +13109,7 @@ notify pgrst, 'reload schema';`;
                   ? `<li>⚠️ Faltan <b>${formatCOP(beGap)}</b> en ventas${ordersMissing ? ` (≈ <b>${ordersMissing}</b> órdenes más al ticket promedio)` : ''}.</li>`
                   : `<li>✅ Punto de equilibrio superado: los costos fijos del período están cubiertos.</li>`}
                 ${d.breakevenOrders ? `<li>Equivale a ≈ <b>${d.breakevenOrders}</b> órdenes en el período.</li>` : ''}
-                <li>Calculado con el margen bruto ${d.marginSource} (ingresos − costo de repuestos).</li>
+                <li>Calculado con la proporción de utilidad ${d.marginSource} sobre el total de ventas (ingresos − costo de repuestos), porque la mano de obra también aporta a cubrir los costos fijos.</li>
               </ul>
             </div>`;
 
