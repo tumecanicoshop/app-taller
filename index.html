@@ -220,22 +220,7 @@
           <span class="hidden lg:inline">Panel Admin</span>
         </button>
 
-        <button id="btnExportJSON" type="button" title="Exportar respaldo JSON de todas las órdenes"
-          class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/>
-          </svg>
-          <span class="hidden md:inline">Exportar JSON</span>
-        </button>
-
-        <label title="Importar respaldo JSON"
-          class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition cursor-pointer">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M17 8l-5-5m0 0L7 8m5-5v12"/>
-          </svg>
-          <span class="hidden md:inline">Importar</span>
-          <input id="inputImportJSON" type="file" accept=".json,application/json" class="hidden" />
-        </label>
+        <!-- Exportar / importar JSON de órdenes: solo desde el Panel Administrativo -->
 
         <button id="btnNewOrderTop" type="button" aria-label="Nueva Cotización"
           class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] active:scale-95 text-white text-xs sm:text-sm font-display font-bold shadow-md transition">
@@ -302,16 +287,6 @@
           class="w-full py-2.5 px-4 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white font-display font-bold text-xs flex items-center justify-center gap-2 transition shadow-sm">
           <span>+ Nueva Cotización</span>
         </button>
-        <div class="flex sm:hidden gap-2">
-          <button id="btnExportJSONMobile" type="button"
-            class="flex-1 py-2 px-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#13294B]">
-            Exportar JSON
-          </button>
-          <label class="flex-1 py-2 px-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#13294B] text-center cursor-pointer">
-            Importar JSON
-            <input id="inputImportJSONMobile" type="file" accept=".json,application/json" class="hidden" />
-          </label>
-        </div>
       </div>
     </aside>
 
@@ -11229,6 +11204,12 @@ notify pgrst, 'reload schema';</pre>
       }
 
       function handleExportJSON() {
+        // Solo con la sesión del Panel Administrativo abierta
+        if (admin.unlocked && adminSessionExpired()) lockAdminPanel(false);
+        if (!admin.unlocked) {
+          showToast('El respaldo JSON solo se puede exportar desde el Panel Administrativo.', 'warning');
+          return;
+        }
         const payload = JSON.stringify({
           exportedAt: new Date().toISOString(),
           app: 'TuMecanico.shop',
@@ -11241,32 +11222,60 @@ notify pgrst, 'reload schema';</pre>
 
       function handleImportJSON(file) {
         if (!file) return;
+        // Solo con la sesión del Panel Administrativo abierta
+        if (admin.unlocked && adminSessionExpired()) lockAdminPanel(false);
+        if (!admin.unlocked) {
+          showToast('El respaldo JSON solo se puede importar desde el Panel Administrativo.', 'warning');
+          return;
+        }
         const reader = new FileReader();
         reader.onload = () => {
+          let list;
           try {
             const parsed = JSON.parse(reader.result);
-            const list = Array.isArray(parsed) ? parsed : parsed.orders;
+            list = Array.isArray(parsed) ? parsed : parsed?.orders;
             if (!Array.isArray(list) || list.length === 0) {
               throw new Error('Formato JSON inválido');
             }
-            state.orders = list.map(raw => {
-              const o = normalizeLoadedOrder(raw);
-              delete o._cloudSyncedAt;
-              delete o._isSample;
-              if (!o.updatedAt) o.updatedAt = new Date().toISOString();
-              return o;
-            });
-            state.activeOrderId = state.orders[0].id;
-            state.activeTab = isQuoteApproved(state.orders[0]) ? 'os' : 'quote';
-            saveToStorageImmediate(true);
-            if (state.cloud.connected) pushAllLocalOrdersToCloud(false);
-            renderAll();
-            showToast(`Se importaron ${state.orders.length} orden(es) de servicio.`, 'success');
           } catch (err) {
             showToast('El archivo JSON no tiene un formato válido de TuMecanico.shop.', 'danger');
+            return;
           }
+          const current = state.orders.filter(o => !o._isSample).length;
+          openConfirmModal('Importar respaldo de órdenes',
+            `Se reemplazarán las ${current} orden(es) actuales de este equipo por las ${list.length} del archivo «${file.name}»${state.cloud.connected ? ', y se subirán a Supabase' : ''}. Te recomendamos exportar un respaldo antes de continuar.`,
+            () => applyImportedOrders(list));
         };
         reader.readAsText(file);
+      }
+
+      function applyImportedOrders(list) {
+        if (!admin.unlocked) {
+          showToast('El panel administrativo se bloqueó. Vuelve a entrar para importar.', 'warning');
+          return;
+        }
+        let imported;
+        try {
+          imported = list.map(raw => {
+            const o = normalizeLoadedOrder(raw);
+            delete o._cloudSyncedAt;
+            delete o._isSample;
+            if (!o.updatedAt) o.updatedAt = new Date().toISOString();
+            return o;
+          });
+        } catch (err) {
+          // Si el archivo falla, las órdenes actuales quedan intactas
+          showToast('El archivo JSON no tiene un formato válido de TuMecanico.shop.', 'danger');
+          return;
+        }
+        state.orders = imported;
+        state.activeOrderId = state.orders[0].id;
+        state.activeTab = isQuoteApproved(state.orders[0]) ? 'os' : 'quote';
+        saveToStorageImmediate(true);
+        if (state.cloud.connected) pushAllLocalOrdersToCloud(false);
+        renderAll();
+        renderAdminDashboard();
+        showToast(`Se importaron ${state.orders.length} orden(es) de servicio.`, 'success');
       }
 
       function renderAll() {
@@ -11451,16 +11460,6 @@ notify pgrst, 'reload schema';</pre>
         document.getElementById('btnNewOrderSide')?.addEventListener('click', handleCreateNewOrder);
 
         // Respaldo JSON
-        document.getElementById('btnExportJSON')?.addEventListener('click', handleExportJSON);
-        document.getElementById('btnExportJSONMobile')?.addEventListener('click', handleExportJSON);
-        document.getElementById('inputImportJSON')?.addEventListener('change', (e) => {
-          handleImportJSON(e.target.files?.[0]);
-          e.target.value = '';
-        });
-        document.getElementById('inputImportJSONMobile')?.addEventListener('change', (e) => {
-          handleImportJSON(e.target.files?.[0]);
-          e.target.value = '';
-        });
 
         // Modal Vista Previa / PDF
         document.getElementById('btnClosePdfModal')?.addEventListener('click', closeDocumentPreviewModal);
@@ -13316,6 +13315,21 @@ notify pgrst, 'reload schema';`;
           ${card(`Alertas: margen de repuestos menor al ${MIN_PARTS_MARGIN}%`, 'Haz clic en una orden para abrirla', `
             <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-[11px] uppercase text-slate-500"><th class="text-left pb-1">OT</th><th class="text-left pb-1">Placa</th><th class="text-left pb-1">Cliente</th><th class="text-left pb-1">Estado</th><th class="text-right pb-1">Margen</th></tr></thead><tbody>${alertRows}</tbody></table></div>`)}
 
+          ${card('💾 Respaldo de órdenes', 'Exporta o restaura un archivo JSON con todas las órdenes de servicio (solo disponible en este panel)', `
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" data-admin-export-json class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white text-xs font-display font-bold transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+                Exportar respaldo JSON
+              </button>
+              <label class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#13294B] text-xs font-display font-bold transition cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M17 8l-5-5m0 0L7 8m5-5v12"/></svg>
+                Importar respaldo JSON
+                <input type="file" data-admin-import-json accept=".json,application/json" class="hidden" />
+              </label>
+              <span class="text-xs text-slate-500">${state.orders.filter(o => !o._isSample).length} orden(es) registradas</span>
+            </div>
+            <p class="mt-2 text-[11px] text-slate-400">Importar reemplaza todas las órdenes de este equipo por las del archivo; se pide confirmación antes de hacerlo.</p>`)}
+
           <p class="text-[11px] text-slate-400 leading-relaxed pb-4">
             <b>El análisis del negocio empieza el ${formatDateES(ADMIN_ANALYSIS_START)}</b>: las órdenes cerradas o ingresadas antes de esa fecha no se cuentan en los indicadores, gráficos ni informes.
             Cifras sin IVA (los precios de la app incluyen IVA 19%; se descuenta tanto en ventas como en costo de repuestos).
@@ -13372,6 +13386,11 @@ notify pgrst, 'reload schema';`;
         });
 
         dash.querySelector('[data-admin-open-sql]')?.addEventListener('click', openAdminSqlDialog);
+        dash.querySelector('[data-admin-export-json]')?.addEventListener('click', handleExportJSON);
+        dash.querySelector('[data-admin-import-json]')?.addEventListener('change', (e) => {
+          handleImportJSON(e.target.files?.[0]);
+          e.target.value = '';
+        });
 
         // Eventos: informes de órdenes cerradas
         dash.querySelector('#adminReportRef')?.addEventListener('change', (e) => {
