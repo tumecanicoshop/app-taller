@@ -149,9 +149,14 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #13294B;
     }
+    /* Acceso obligatorio: hasta iniciar sesión solo se ve la pantalla de ingreso (y la ventana de conexión) */
+    body.app-locked > *:not(#authOverlay):not(#cloudConfigModal):not(#toastContainer):not(script) {
+      visibility: hidden !important;
+    }
+    body.app-locked { overflow: hidden; }
   </style>
 </head>
-<body class="min-h-screen flex flex-col bg-[#F4F6F9] text-[#2B2D42]">
+<body class="app-locked min-h-screen flex flex-col bg-[#F4F6F9] text-[#2B2D42]">
 
   <!-- ==================== BARRA SUPERIOR INSTITUCIONAL ==================== -->
   <header class="sticky top-0 z-30 bg-[#13294B] text-white border-b-4 border-[#EB3C7D] shadow-md">
@@ -673,14 +678,29 @@ notify pgrst, 'reload schema';</pre>
   </div>
 
   <!-- ==================== PANTALLA DE INICIO DE SESIÓN DEL TALLER ==================== -->
-  <div id="authOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#13294B] p-4 overflow-y-auto">
+  <div id="authOverlay" class="fixed inset-0 z-[60] flex items-center justify-center bg-[#13294B] p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden border-t-8 border-[#EB3C7D]">
       <div class="bg-[#13294B] px-6 py-7 text-center space-y-2">
         <div id="authLogoSlot" class="flex justify-center"></div>
         <p class="text-xs text-slate-300 font-medium">Acceso privado al sistema de gestión del taller</p>
       </div>
 
-      <form id="authLoginForm" class="p-6 space-y-4">
+      <!-- Mientras se revisa si este equipo ya tiene una sesión abierta -->
+      <div id="authCheckingBox" class="p-8 text-center text-sm text-slate-500">⏳ Verificando acceso...</div>
+
+      <!-- Equipo sin conexión configurada: no se puede usar la app hasta conectarlo -->
+      <div id="authSetupBox" class="hidden p-6 space-y-4">
+        <div class="rounded-xl bg-[#F4F6F9] border border-slate-200 px-4 py-3 text-xs text-slate-600 leading-relaxed">
+          🔒 <b class="text-[#13294B]">Esta aplicación es privada.</b> Este equipo aún no está conectado al taller.
+          Abre el <b>enlace de configuración</b> que te comparte el administrador, o conecta el equipo con las llaves de Supabase.
+        </div>
+        <button id="btnAuthSetup" type="button"
+          class="w-full py-3 rounded-xl bg-[#EB3C7D] hover:bg-[#F04E98] text-white font-display font-bold text-sm shadow-md transition">
+          Conectar este equipo
+        </button>
+      </div>
+
+      <form id="authLoginForm" class="hidden p-6 space-y-4">
         <div id="authErrorBox" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 font-medium"></div>
 
         <div>
@@ -704,8 +724,9 @@ notify pgrst, 'reload schema';</pre>
           <button id="btnAuthEditKeys" type="button" class="font-semibold text-[#13294B] hover:underline">
             Cambiar llaves Supabase
           </button>
-          <button id="btnAuthOfflineMode" type="button" class="font-medium text-slate-400 hover:text-slate-600">
-            Continuar sin conexión (local)
+          <button id="btnAuthOfflineMode" type="button" class="hidden font-medium text-slate-400 hover:text-slate-600"
+            title="Solo disponible sin internet, en un equipo donde ya se inició sesión">
+            Trabajar sin internet
           </button>
         </div>
       </form>
@@ -2150,9 +2171,57 @@ notify pgrst, 'reload schema';</pre>
           if (keysForm) keysForm.classList.remove('hidden');
           if (clearBtn) clearBtn.classList.add('hidden');
         }
+        if (state.cloud.connected && state.cloud.user) markDeviceAuthorized(state.cloud.user);
+        applyAppGate();
+      }
+
+      /* ---------- Acceso obligatorio a la app ----------
+         Nada del taller se ve hasta iniciar sesión con un usuario de Supabase (Authentication → Users).
+         Sin internet solo se puede seguir trabajando en un equipo donde ya se inició sesión antes. */
+      const DEVICE_AUTH_KEY = 'tumecanico_device_auth_v1';
+      const appGate = { ready: false, locked: true };
+      function markDeviceAuthorized(user) {
+        try { localStorage.setItem(DEVICE_AUTH_KEY, JSON.stringify({ email: user?.email || '', at: new Date().toISOString() })); } catch (_) {}
+      }
+      function forgetDeviceAuthorization() {
+        try { localStorage.removeItem(DEVICE_AUTH_KEY); } catch (_) {}
+      }
+      function deviceWasAuthorized() {
+        try { return Boolean(JSON.parse(localStorage.getItem(DEVICE_AUTH_KEY) || 'null')?.at); } catch (_) { return false; }
+      }
+      function canWorkOffline() {
+        return deviceWasAuthorized() && state.cloud.configured && !state.cloud.connected && state.cloud.lastError?.kind === 'network';
+      }
+      function isAppUnlocked() {
+        return Boolean(state.cloud.connected && state.cloud.user) || Boolean(state.cloud.offlineBypass && deviceWasAuthorized());
+      }
+      // Qué muestra la pantalla de ingreso: verificando, conectar el equipo o correo y contraseña
+      function setAuthPanels() {
+        const checking = !appGate.ready;
+        const hasCfg = Boolean(getStoredSupabaseConfig());
+        document.getElementById('authCheckingBox')?.classList.toggle('hidden', !checking);
+        document.getElementById('authSetupBox')?.classList.toggle('hidden', checking || hasCfg);
+        document.getElementById('authLoginForm')?.classList.toggle('hidden', checking || !hasCfg);
+        document.getElementById('btnAuthOfflineMode')?.classList.toggle('hidden', !canWorkOffline());
+      }
+      function applyAppGate() {
+        const unlocked = appGate.ready && isAppUnlocked();
+        const wasLocked = appGate.locked;
+        appGate.locked = !unlocked;
+        document.body.classList.toggle('app-locked', !unlocked);
+        setAuthPanels();
+        if (unlocked) {
+          if (wasLocked) hideAuthOverlay();
+          return;
+        }
+        // Bloqueada: siempre la pantalla de ingreso, salvo mientras se configura la conexión
+        const cloudModalOpen = !document.getElementById('cloudConfigModal')?.classList.contains('hidden');
+        const overlay = document.getElementById('authOverlay');
+        if (overlay && !cloudModalOpen) { overlay.classList.remove('hidden'); overlay.classList.add('flex'); }
       }
 
       function showAuthOverlay(errorMsg = '') {
+        setAuthPanels();
         const overlay = document.getElementById('authOverlay');
         const errBox = document.getElementById('authErrorBox');
         if (errBox) {
@@ -2183,17 +2252,20 @@ notify pgrst, 'reload schema';</pre>
         const keyIn = document.getElementById('inputSupabaseKey');
         if (urlIn) urlIn.value = cfg?.url || '';
         if (keyIn) keyIn.value = cfg?.anonKey || '';
-        updateCloudUI();
 
+        // Primero se muestra la ventana (así la pantalla de ingreso no la tapa) y luego se actualiza su estado
         const modal = document.getElementById('cloudConfigModal');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
+        hideAuthOverlay();
+        updateCloudUI();
       }
 
       function closeCloudModal() {
         const modal = document.getElementById('cloudConfigModal');
         modal.classList.add('hidden');
         modal.classList.remove('flex');
+        if (appGate.locked) applyAppGate(); // sin sesión se vuelve a la pantalla de ingreso
       }
 
       /* ---------- Motor de sincronización con cola (no pierde cambios si falla la red) ---------- */
@@ -2916,6 +2988,7 @@ notify pgrst, 'reload schema';</pre>
         state.cloud.connected = false;
         state.cloud.user = null;
         state.cloud.offlineBypass = false;
+        forgetDeviceAuthorization(); // tras cerrar sesión, este equipo ya no puede trabajar sin internet
         closeCloudModal();
         updateCloudUI();
         showAuthOverlay();
@@ -11227,7 +11300,9 @@ notify pgrst, 'reload schema';</pre>
         renderAll();
 
         // Iniciar conexión con Supabase si ya existen llaves configuradas
-        initSupabaseConnection(true).then(() => {
+        initSupabaseConnection(true).catch(err => console.error(err)).then(() => {
+          appGate.ready = true; // ya se sabe si hay sesión: se abre la app o queda la pantalla de ingreso
+          applyAppGate();
           if (importedFromHash) {
             showToast('Llaves de Supabase configuradas automáticamente en este dispositivo.', 'success');
           }
@@ -11345,10 +11420,15 @@ notify pgrst, 'reload schema';</pre>
         });
 
         document.getElementById('btnAuthOfflineMode')?.addEventListener('click', () => {
+          if (!canWorkOffline()) { applyAppGate(); return; }
           state.cloud.offlineBypass = true;
           hideAuthOverlay();
           updateCloudUI();
-          showToast('Modo local temporal activado. Puedes iniciar sesión cuando quieras desde la barra superior.', 'info');
+          showToast('Trabajando sin internet: los cambios quedan en este equipo y se suben al volver la conexión.', 'info');
+        });
+        document.getElementById('btnAuthSetup')?.addEventListener('click', () => {
+          hideAuthOverlay();
+          openCloudModal();
         });
 
         // Eventos Sidebar y Búsqueda
