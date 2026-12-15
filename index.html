@@ -746,7 +746,7 @@ notify pgrst, 'reload schema';</pre>
           </span>
           <div class="min-w-0">
             <h2 id="adminPanelTitle" class="font-display font-extrabold text-base sm:text-lg leading-tight">Panel Administrativo</h2>
-            <p class="text-[11px] text-white/60">Ingresos, márgenes, costos fijos e inventario del taller</p>
+            <p class="text-[11px] text-white/60">Ventas, caja, márgenes, costos fijos e inventario del taller</p>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -1255,7 +1255,9 @@ notify pgrst, 'reload schema';</pre>
       }
 
       // Persona que atendió al cliente
-      const ATTENDED_BY_OPTIONS = ['Pedro', 'Ronald', 'Otro'];
+      const ATTENDED_BY_OPTIONS = ['Pedro', 'Ronald', 'Luzmary', 'Otro'];
+      // Quien atiende por defecto en las órdenes nuevas (se puede cambiar en cada orden)
+      const DEFAULT_ATTENDED_BY = 'Luzmary';
 
       // Datos que necesita el contador para la factura electrónica
       function getEInvoiceChecklist(order) {
@@ -1370,6 +1372,38 @@ notify pgrst, 'reload schema';</pre>
         return Number.isFinite(n) ? n : 0;
       }
 
+      /* ---------- Campos de dinero con separador de miles ----------
+         Los inputs con data-money son type="text": se muestran como 1.234.567
+         mientras se escribe y se leen con parseMoneyInput (pesos enteros). */
+      function parseMoneyInput(val) {
+        if (typeof val === 'number') return Number.isFinite(val) ? Math.round(val) : 0;
+        const digits = String(val ?? '').replace(/\D/g, '');
+        return digits ? Number(digits) : 0;
+      }
+      function moneyInputValue(val) {
+        const n = typeof val === 'number' ? Math.round(val) : Math.round(invParseNumber(val));
+        return Number.isFinite(n) && n > 0 ? n.toLocaleString('es-CO') : '';
+      }
+      // Formatea mientras se escribe, sin mover el cursor de su dígito.
+      // Va en fase de captura para que los manejadores de cada campo ya lean el texto formateado.
+      document.addEventListener('input', (e) => {
+        const el = e.target;
+        if (!(el instanceof HTMLInputElement) || !el.hasAttribute('data-money')) return;
+        const raw = el.value;
+        const caret = el.selectionStart ?? raw.length;
+        const digitsBefore = raw.slice(0, caret).replace(/\D/g, '').length;
+        const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+        const formatted = digits ? Number(digits).toLocaleString('es-CO') : '';
+        if (formatted === raw) return;
+        el.value = formatted;
+        let pos = 0, seen = 0;
+        while (pos < formatted.length && seen < digitsBefore) {
+          if (/\d/.test(formatted[pos])) seen++;
+          pos++;
+        }
+        try { el.setSelectionRange(pos, pos); } catch (_) {}
+      }, true);
+
       function escapeHTML(str) {
         return String(str ?? '')
           .replace(/&/g, '&amp;')
@@ -1460,7 +1494,7 @@ notify pgrst, 'reload schema';</pre>
           approvedAt: '',     // fecha en que el cliente aceptó la cotización (apertura de la OS)
           approvedTotal: null, // valor (IVA inc.) de la cotización al momento de aprobarla
           closedAt: '',       // fecha de cierre y entrega a satisfacción (fecha del ingreso)
-          attendedBy: '',
+          attendedBy: DEFAULT_ATTENDED_BY,
           client: {
             name: '',
             docId: '',
@@ -4009,6 +4043,8 @@ notify pgrst, 'reload schema';</pre>
           showToast('Agrega al menos un trabajo o repuesto a la cotización antes de abrir la orden.', 'warning');
           return;
         }
+        // Cotizaciones anteriores sin persona asignada: al abrir la orden toma la predeterminada
+        if (!order.attendedBy) order.attendedBy = DEFAULT_ATTENDED_BY;
         handleOrderStatusChange(order, 'En Ejecución', null, () => {
           state.activeTab = 'os';
           renderActiveOrderShell();
@@ -4312,7 +4348,7 @@ notify pgrst, 'reload schema';</pre>
                           <input type="number" min="0" step="0.5" data-labor-idx="${idx}" data-labor-field="hours" value="${row.hours || ''}" class="${numCls} text-center" />
                         </td>
                         <td class="px-3 py-2">
-                          <input type="number" min="0" step="1000" data-labor-idx="${idx}" data-labor-field="salePrice" value="${row.salePrice || ''}" placeholder="0" class="${numCls}" />
+                          <input type="text" inputmode="numeric" autocomplete="off" data-money data-labor-idx="${idx}" data-labor-field="salePrice" value="${moneyInputValue(row.salePrice)}" placeholder="0" class="${numCls}" />
                         </td>
                         <td class="px-3 py-2 text-right text-slate-500" data-labor-base="${idx}">${formatCOP(row.saleBeforeIva)}</td>
                         <td class="px-3 py-2 text-center">
@@ -4365,10 +4401,10 @@ notify pgrst, 'reload schema';</pre>
                           <input type="text" data-part-idx="${idx}" data-part-field="brandRef" value="${escapeHTML(row.brandRef)}" placeholder="Marca / Ref." class="${inputCls}" />
                         </td>
                         <td class="px-2 py-2">
-                          <input type="number" min="0" step="500" data-part-idx="${idx}" data-part-field="unitCost" value="${row.unitCost || ''}" placeholder="0" class="${numCls}" />
+                          <input type="text" inputmode="numeric" autocomplete="off" data-money data-part-idx="${idx}" data-part-field="unitCost" value="${moneyInputValue(row.unitCost)}" placeholder="0" class="${numCls}" />
                         </td>
                         <td class="px-2 py-2">
-                          <input type="number" min="0" step="500" data-part-idx="${idx}" data-part-field="unitSale" value="${row.unitSale || ''}" placeholder="0" class="${numCls}" />
+                          <input type="text" inputmode="numeric" autocomplete="off" data-money data-part-idx="${idx}" data-part-field="unitSale" value="${moneyInputValue(row.unitSale)}" placeholder="0" class="${numCls}" />
                         </td>
                         <td class="px-2 py-2 text-center">
                           <button type="button" data-part-suggest="${idx}" title="Calcular precio de venta con 25% de margen bruto"
@@ -4424,10 +4460,10 @@ notify pgrst, 'reload schema';</pre>
                           <input type="text" data-part-idx="${idx}" data-part-field="subSupplier" value="${escapeHTML(row.subSupplier || '')}" placeholder="Quién lo hace" class="${inputCls}" />
                         </td>
                         <td class="px-2 py-2">
-                          <input type="number" min="0" step="500" data-part-idx="${idx}" data-part-field="unitCost" value="${row.unitCost || ''}" placeholder="0" class="${numCls}" />
+                          <input type="text" inputmode="numeric" autocomplete="off" data-money data-part-idx="${idx}" data-part-field="unitCost" value="${moneyInputValue(row.unitCost)}" placeholder="0" class="${numCls}" />
                         </td>
                         <td class="px-2 py-2">
-                          <input type="number" min="0" step="500" data-part-idx="${idx}" data-part-field="unitSale" value="${row.unitSale || ''}" placeholder="0" class="${numCls}" />
+                          <input type="text" inputmode="numeric" autocomplete="off" data-money data-part-idx="${idx}" data-part-field="unitSale" value="${moneyInputValue(row.unitSale)}" placeholder="0" class="${numCls}" />
                         </td>
                         <td class="px-2 py-2 text-center">
                           <button type="button" data-part-suggest="${idx}" title="Calcular precio de venta con 25% de margen bruto"
@@ -4523,7 +4559,8 @@ notify pgrst, 'reload schema';</pre>
           input.addEventListener('input', () => {
             const idx = parseInt(input.getAttribute('data-labor-idx'), 10);
             const field = input.getAttribute('data-labor-field');
-            order.quote.labor[idx][field] = field === 'description' ? input.value : parseNum(input.value);
+            order.quote.labor[idx][field] = field === 'description' ? input.value
+              : input.hasAttribute('data-money') ? parseMoneyInput(input.value) : parseNum(input.value);
             scheduleSave();
             refreshQuoteSummaryDOM(order);
             updateLiveHeaderAndSidebar(order);
@@ -4619,7 +4656,7 @@ notify pgrst, 'reload schema';</pre>
                 }
               }
             } else {
-              order.quote.parts[idx][field] = parseNum(input.value);
+              order.quote.parts[idx][field] = input.hasAttribute('data-money') ? parseMoneyInput(input.value) : parseNum(input.value);
             }
             scheduleSave();
             refreshQuoteSummaryDOM(order);
@@ -4996,7 +5033,7 @@ notify pgrst, 'reload schema';</pre>
                           </select>
                         </td>
                         <td class="px-3 py-2">
-                          <input type="number" step="500" min="0" data-req-item="${idx}" data-req-col="cost" value="${it.cost || ''}" placeholder="0"
+                          <input type="text" inputmode="numeric" autocomplete="off" data-money data-req-item="${idx}" data-req-col="cost" value="${moneyInputValue(it.cost)}" placeholder="0"
                             class="w-full px-2 py-1.5 text-right text-xs font-bold border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#EB3C7D] focus:outline-none" />
                         </td>
                         <td class="px-3 py-2 text-center">
@@ -5051,11 +5088,11 @@ notify pgrst, 'reload schema';</pre>
               updateInvHeaderBadge();
             };
             if (col === 'qty' || col === 'cost') {
-              item[col] = parseNum(el.value);
+              item[col] = col === 'cost' ? parseMoneyInput(el.value) : parseNum(el.value);
               // Artículo de bodega: el costo sigue a la cantidad (costo unitario del inventario)
               if (col === 'qty' && item.invCode && parseNum(item.invUnitCost) > 0) {
                 item.cost = Math.round(parseNum(item.invUnitCost) * Math.max(0, item.qty));
-                setCell('cost', item.cost || '');
+                setCell('cost', moneyInputValue(item.cost));
               }
               if (item.invCode) refreshInvHint();
             } else if (col === 'invCode') {
@@ -5070,7 +5107,7 @@ notify pgrst, 'reload schema';</pre>
                 }
                 item.invUnitCost = found.cost;
                 item.cost = Math.round(found.cost * Math.max(1, parseNum(item.qty) || 1));
-                setCell('cost', item.cost);
+                setCell('cost', moneyInputValue(item.cost));
                 el.classList.remove('border-amber-300', 'bg-amber-50/40');
                 el.classList.add('border-emerald-300', 'bg-emerald-50/50');
                 const targetSource = INV_OWNERS[found.owner].reqSource;
@@ -6733,8 +6770,8 @@ notify pgrst, 'reload schema';</pre>
                 <select name="supplierNit" class="${INV_INPUT}">${invSupplierOptionsHTML(i.supplierNit)}</select></label>
               ${field('unit', 'Unidad', i.unit, 'autocomplete="off" placeholder="und, litro, galón…"')}
               ${field('location', 'Ubicación', i.location, 'autocomplete="off" placeholder="Estante A2"')}
-              ${field('cost', 'Costo unit. (IVA inc.) *', i.cost, 'type="text" inputmode="decimal" autocomplete="off"')}
-              ${field('price', 'Precio venta sug. (IVA inc.)', i.price, 'type="text" inputmode="decimal" autocomplete="off"')}
+              ${field('cost', 'Costo unit. (IVA inc.) *', moneyInputValue(i.cost), 'type="text" inputmode="numeric" autocomplete="off" data-money')}
+              ${field('price', 'Precio venta sug. (IVA inc.)', moneyInputValue(i.price), 'type="text" inputmode="numeric" autocomplete="off" data-money')}
               <div class="flex flex-col justify-end"><span class="${INV_LABEL}">Margen</span><div id="invFormMargin" class="px-3 py-2 text-sm font-display font-bold text-[#13294B] bg-[#F4F6F9] rounded-xl">${margin}</div></div>
               ${field('minStock', 'Stock mínimo (alerta)', i.minStock || '', 'type="number" min="0" step="any"')}
               ${isNew ? `
@@ -7117,7 +7154,7 @@ notify pgrst, 'reload schema';</pre>
               <label class="block lg:col-span-2"><span class="${INV_LABEL}">Cantidad *</span>
                 <input name="qty" type="number" min="0" step="any" value="${escapeHTML(String(d.qty))}" class="${INV_INPUT}" /></label>
               <label class="block lg:col-span-2"><span class="${INV_LABEL}">Costo unit. (IVA inc.)</span>
-                <input name="unitCost" type="text" inputmode="decimal" value="${escapeHTML(String(d.unitCost))}" placeholder="${draftItem ? escapeHTML(String(draftItem.cost)) : ''}" class="${INV_INPUT}" /></label>
+                <input name="unitCost" type="text" inputmode="numeric" autocomplete="off" data-money value="${moneyInputValue(d.unitCost)}" placeholder="${draftItem ? moneyInputValue(draftItem.cost) : ''}" class="${INV_INPUT}" /></label>
               <label class="block lg:col-span-2"><span class="${INV_LABEL}">Fecha</span>
                 <input name="date" type="date" value="${escapeHTML(d.date)}" class="${INV_INPUT}" /></label>
               <label class="block col-span-2 lg:col-span-3"><span class="${INV_LABEL}">Documento / soporte</span>
@@ -8179,6 +8216,76 @@ notify pgrst, 'reload schema';</pre>
         return { acc, inBy, outBy, cat, debtPaid, fees, cashDiff, inOT, inOther, totalIn, totalOut, cashOut };
       }
 
+      /* ---------- Ventas (OT entregadas) frente a lo cobrado en la caja ----------
+         Son dos cifras distintas y ambas correctas:
+         · Ventas: OT entregadas en el período, por su fecha de cierre (lo que usa el Panel Admin).
+         · Cobrado: dinero que entró en el período, por la fecha del pago (lo que usa la Caja).
+         Esta conciliación explica, peso a peso, por qué no coinciden. La usan la Caja y el Panel Admin. */
+      // Gastos que ya están en el costo de repuestos de las OT (no son gastos operativos)
+      const CAJA_COGS_CATEGORIES = ['repuestos_ot', 'inventario', 'consignacion'];
+      function cajaSalesReconciliation(from, to) {
+        const s = cajaPeriodSummary(from, to);
+        const pays = cajaPaymentsByOrder();
+        const sold = closedOrdersInRange(from, to);
+        const soldIds = new Set(sold.map(o => o.id));
+        let billed = 0, paidBefore = 0, paidIn = 0, paidAfter = 0;
+        const unpaid = [];
+        sold.forEach(o => {
+          const st = cajaOrderStatus(o, pays);
+          billed += st.total;
+          st.list.forEach(m => {
+            if (m.date < from) paidBefore += m.amount;
+            else if (m.date > to) paidAfter += m.amount;
+            else paidIn += m.amount;
+          });
+          if (st.pending >= 1) unpaid.push(st);
+        });
+        // Cobros del período de OT que no se entregaron en el período
+        const other = { advance: 0, earlier: 0, later: 0, missing: 0 };
+        const byId = new Map((state.orders || []).map(o => [o.id, o]));
+        cajaActiveMoves().forEach(m => {
+          if (m.type !== 'ingreso' || !m.orderId || m.date < from || m.date > to || soldIds.has(m.orderId)) return;
+          const o = byId.get(m.orderId);
+          if (!o) other.missing += m.amount;
+          else if (o.status !== 'Entregada') other.advance += m.amount;
+          else if (String(revenueDateOf(o) || '') < from) other.earlier += m.amount;
+          else other.later += m.amount;
+        });
+        const opExpenses = Object.entries(s.cat).reduce((sum, [k, v]) => sum + (CAJA_COGS_CATEGORIES.includes(k) ? 0 : v), 0);
+        const purchases = Object.entries(s.cat).reduce((sum, [k, v]) => sum + (CAJA_COGS_CATEGORIES.includes(k) ? v : 0), 0);
+        return {
+          from, to, s, sold, unpaid, billed, paidBefore, paidIn, paidAfter, other,
+          pending: billed - paidBefore - paidIn - paidAfter,
+          collected: s.totalIn, opExpenses, purchases
+        };
+      }
+      function cajaReconciliationHTML(r) {
+        const line = (sign, label, value, { hint = '', total = false, always = false } = {}) => {
+          if (!always && Math.abs(value) < 1) return '';
+          return `
+            <div class="flex items-start justify-between gap-3 py-1.5 ${total ? 'border-t border-slate-200 font-display font-bold text-[#13294B]' : 'text-slate-700'}">
+              <span class="min-w-0 flex gap-1.5"><span class="w-3 shrink-0 text-slate-400 font-bold">${sign}</span><span>${label}${hint ? `<span class="block text-[11px] text-slate-400 font-normal font-sans">${hint}</span>` : ''}</span></span>
+              <span class="tabular-nums whitespace-nowrap">${formatCOP(value)}</span>
+            </div>`;
+        };
+        const net = r.billed / (1 + IVA_RATE);
+        return `
+          <div class="text-sm">
+            ${line('', 'Ventas: OT entregadas en el período (IVA inc.)', r.billed, { always: true, hint: `${r.sold.length} OT · ${formatCOP(net)} sin IVA + ${formatCOP(r.billed - net)} de IVA` })}
+            ${line('−', r.pending >= 0 ? 'Pendiente por cobrar hoy de esas OT' : 'Pagado de más en esas OT', r.pending, { hint: r.unpaid.length ? `${r.unpaid.length} OT con saldo: ${r.unpaid.slice(0, 4).map(x => escapeHTML(x.o.orderNumber)).join(', ')}${r.unpaid.length > 4 ? '…' : ''}` : '' })}
+            ${line('−', 'Cobrado antes del período (anticipos de esas OT)', r.paidBefore)}
+            ${line('−', 'Cobrado después del período', r.paidAfter)}
+            ${line('=', 'Cobrado en el período de esas OT', r.paidIn, { always: true, total: true })}
+            ${line('+', 'Anticipos y abonos de OT aún no entregadas', r.other.advance)}
+            ${line('+', 'Saldos de OT entregadas antes del período', r.other.earlier)}
+            ${line('+', 'Cobros de OT entregadas después del período', r.other.later)}
+            ${line('+', 'Cobros de OT que ya no existen en la app', r.other.missing)}
+            ${line('+', 'Otros ingresos (sin OT)', r.s.inOther)}
+            ${line('=', 'Cobrado en el período: entró a caja, banco y link', r.collected, { always: true, total: true })}
+          </div>
+          <p class="text-[11px] text-slate-400 mt-2">Las ventas se cuentan cuando la OT se entrega; el cobro, cuando entra el dinero. Por eso las dos cifras no tienen por qué ser iguales: esta tabla muestra la diferencia.</p>`;
+      }
+
       /* ---------- Sincronización con Supabase ---------- */
       function scheduleCajaSync(delay = 900) {
         if (!state.cloud.connected || !supabaseClient) return;
@@ -8262,11 +8369,14 @@ notify pgrst, 'reload schema';</pre>
         mov: { q: '', type: 'all', account: 'all', from: '', to: '' },
         cnt: { denoms: {}, other: '', note: '' },
         startDraft: '',
-        operator: false // modo registro: cobros y pagos sin contraseña, sin ver saldos ni anular
+        operator: false, // modo registro: cobros y pagos sin contraseña, sin anular ni ver cartera o deudas
+        opTab: 'registrar' // registrar | flujo (flujo de caja e informes, solo lectura)
       };
       // Lo que puede registrar quien opera la plataforma sin la contraseña del Panel Admin
       const CAJA_OPERATOR_KINDS = ['ingreso', 'egreso'];
-      const CAJA_OPERATOR_ACTS = ['close', 'open-admin', 'operator-on', 'operator-off', 'kind', 'set', 'clear-form'];
+      const CAJA_OPERATOR_ACTS = ['close', 'open-admin', 'operator-on', 'operator-off', 'kind', 'set', 'clear-form', 'op-tab', 'period', 'flow-report'];
+      // De esas, las que solo valen ya dentro del modo registro
+      const CAJA_OPERATOR_MODE_ACTS = ['kind', 'set', 'clear-form', 'op-tab', 'period', 'flow-report'];
       function cajaDraft(kind = cajaUI.kind) {
         if (!cajaUI.drafts[kind]) cajaUI.drafts[kind] = cajaDefaultDraft(kind);
         return cajaUI.drafts[kind];
@@ -8285,10 +8395,20 @@ notify pgrst, 'reload schema';</pre>
         const btn = document.getElementById('btnOpenCaja');
         if (btn) btn.title = n ? `Caja: ${n} OT entregada(s) con saldo pendiente de cobro` : 'Caja: cobros, pagos, saldos y arqueo';
       }
+      // El Panel Admin integra la caja: se recalcula cuando la caja cambia (si está a la vista)
+      function adminRefreshIfVisible() {
+        if (!admin.unlocked || cajaUI.open) return; // con la caja abierta, se refresca al cerrarla
+        const panel = document.getElementById('adminPanel');
+        if (!panel || panel.classList.contains('hidden')) return;
+        const ae = document.activeElement;
+        if (ae && panel.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+        renderAdminDashboard();
+      }
       function cajaRefreshViews({ fromSync = false } = {}) {
         updateCajaHeaderBadge();
         const order = getActiveOrder();
         if (order) cajaRefreshOrderCard(order);
+        adminRefreshIfVisible();
         if (!cajaUI.open) return;
         const ae = document.activeElement;
         const typing = ae && document.getElementById('cajaPanel')?.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
@@ -8342,6 +8462,7 @@ notify pgrst, 'reload schema';</pre>
         if (!cajaConfig().startDate) cajaSaveConfig({ startDate: todayISO() }, { silent: true });
         cajaUI.open = true;
         cajaUI.operator = Boolean(opts.operator);
+        if (opts.operator) cajaUI.opTab = opts.opTab === 'flujo' ? 'flujo' : 'registrar';
         if (opts.tab) cajaUI.tab = opts.tab;
         if (opts.kind) {
           cajaUI.kind = opts.kind;
@@ -8371,6 +8492,7 @@ notify pgrst, 'reload schema';</pre>
         cajaUI.open = false;
         const order = getActiveOrder();
         if (order) cajaRefreshOrderCard(order);
+        adminRefreshIfVisible();
         cajaUI.returnFocus?.focus?.();
       }
       function cajaOpenOrder(orderId) {
@@ -8420,14 +8542,22 @@ notify pgrst, 'reload schema';</pre>
       function cajaRenderOperator() {
         const body = document.getElementById('cajaBody');
         const nav = document.getElementById('cajaTabs');
-        nav.innerHTML = '<div class="px-3.5 py-2 text-xs font-display font-bold text-slate-200">✍️ Modo registro · sin contraseña</div>';
+        const opTabs = [['registrar', '✍️ Registrar cobro o pago'], ['flujo', '📊 Flujo de caja e informes']];
+        nav.innerHTML = opTabs.map(([id, label]) => `
+          <button type="button" role="tab" aria-selected="${cajaUI.opTab === id}" data-caja-act="op-tab" data-tab="${id}"
+            class="px-3.5 py-2 rounded-t-xl text-xs font-display font-bold whitespace-nowrap transition ${cajaUI.opTab === id ? 'bg-[#F4F6F9] text-[#13294B]' : 'text-slate-200 hover:bg-white/10'}">${label}</button>`).join('')
+          + '<span class="self-center ml-auto px-2 text-[11px] text-slate-300 whitespace-nowrap">Sin contraseña</span>';
+        if (cajaUI.opTab === 'flujo') {
+          body.innerHTML = `<div id="cajaCloudNote">${cajaCloudNoteHTML()}</div>${cajaRenderFlujoOperador()}`;
+          return;
+        }
         if (!CAJA_OPERATOR_KINDS.includes(cajaUI.kind)) cajaUI.kind = 'ingreso';
         const today = todayISO();
         const list = cajaSortMoves(cajaMoves().filter(m => m.date === today && CAJA_OPERATOR_KINDS.includes(m.type))).reverse();
         body.innerHTML = `
           <div id="cajaCloudNote">${cajaCloudNoteHTML()}</div>
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs border bg-sky-50 border-sky-200 text-sky-900">
-            <span>✍️ Aquí registras <b>cobros a clientes</b> y <b>pagos a proveedores o gastos</b>. Los saldos, la cartera, las deudas, el arqueo y las anulaciones son del administrador: si te equivocas en un registro, pídele que lo anule.</span>
+            <span>✍️ Aquí registras <b>cobros a clientes</b> y <b>pagos a proveedores o gastos</b>. En <b>📊 Flujo de caja e informes</b> puedes consultar y descargar los informes. La cartera, las deudas, el arqueo y las anulaciones son del administrador: si te equivocas en un registro, pídele que lo anule.</span>
             <button type="button" data-caja-act="operator-off" class="${INV_BTN_GHOST}">🔑 Entrar como administrador</button>
           </div>
           ${cajaFormHTML()}
@@ -8479,7 +8609,9 @@ notify pgrst, 'reload schema';</pre>
           </div>
           <div class="max-w-sm mx-auto bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-5 space-y-2 text-center">
             <p class="text-xs text-slate-600"><b class="text-[#13294B]">¿Solo vas a registrar un cobro o un pago?</b><br>No necesitas contraseña: el registro queda en la caja y el administrador lo ve en los saldos.</p>
-            <button type="button" data-caja-act="operator-on" class="${INV_BTN_NAVY} w-full justify-center">✍️ Registrar cobro o pago sin contraseña</button>
+            <button type="button" data-caja-act="operator-on" data-optab="registrar" class="${INV_BTN_NAVY} w-full justify-center">✍️ Registrar cobro o pago sin contraseña</button>
+            <button type="button" data-caja-act="operator-on" data-optab="flujo" class="${INV_BTN_GHOST} w-full justify-center">📊 Ver flujo de caja y descargar informes</button>
+            <p class="text-[11px] text-slate-400">El flujo de caja es solo de consulta: no permite editar ni anular.</p>
           </div>`;
         if (hasPwd && !blocked) setTimeout(() => document.getElementById('cajaLockPwd')?.focus(), 40);
       }
@@ -8588,15 +8720,10 @@ notify pgrst, 'reload schema';</pre>
         const overdue = cajaOverdueInvoices(debts);
         const [from, to] = cajaPeriodRange();
         const s = cajaPeriodSummary(from, to);
+        const conc = cajaSalesReconciliation(from, to);
         const cash = b.get('efectivo') || 0, bank = b.get('banco') || 0, link = b.get('pasarela') || 0;
         const lastArqueo = cajaSortMoves(cajaActiveMoves().filter(m => m.type === 'arqueo')).pop();
         const noMoves = !cajaActiveMoves().length;
-        const periodBtn = (id, label) => `<button type="button" data-caja-act="period" data-period="${id}" aria-pressed="${cajaUI.period === id}"
-          class="px-3 py-1.5 rounded-lg text-xs font-display font-bold border transition ${cajaUI.period === id ? 'bg-[#13294B] text-white border-[#13294B]' : 'bg-white text-[#13294B] border-slate-300 hover:border-[#EB3C7D]'}">${label}</button>`;
-        const maxIn = Math.max(...Object.values(s.inBy), 1);
-        const maxOut = Math.max(...Object.values(s.outBy), 1);
-        const catEntries = Object.entries(s.cat).sort((a, b2) => b2[1] - a[1]);
-        const maxCat = Math.max(...catEntries.map(e => e[1]), 1);
         const alerts = [];
         if (cash < 0) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-red-50 border-red-200 text-red-800">⚠️ La caja en efectivo da <b>${formatCOP(cash)}</b>: falta registrar un ingreso o el saldo inicial. Haz un arqueo para cuadrarla.</div>`);
         if (bank < 0) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-amber-50 border-amber-200 text-amber-900">⚠️ El banco da <b>${formatCOP(bank)}</b>: registra el saldo inicial del banco en ⚙️ Configuración.</div>`);
@@ -8633,9 +8760,24 @@ notify pgrst, 'reload schema';</pre>
             ${invTile('🧾 Crédito de proveedores', formatCOP(debts.provTotal), `${debts.prov.length} proveedor(es)${overdue.length ? ` · ${overdue.length} vencida(s)` : ''}`, debts.provTotal >= 1 ? 'text-amber-800' : 'text-slate-400')}
             ${invTile('🤝 Aportes de socios', formatCOP(debts.sociosTotal), debts.socios.length ? debts.socios.map(x => `${escapeHTML(x.name)} ${formatCOP(x.amount)}`).join(' · ') : 'pagos hechos por socios, sin reembolsar', debts.sociosTotal >= 1 ? 'text-violet-800' : 'text-slate-400')}
           </div>
+          ${cajaFlowPeriodBarHTML(from, to)}
+          ${cajaFlowTilesHTML(s)}
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            ${card('🔁 Ventas vs. cobros del período', `${rangeLabel(from, to)} · las mismas cifras que ves en el Panel Admin`, cajaReconciliationHTML(conc), 'xl:col-span-2')}
+            ${cajaFlowCardsHTML(s)}
+          </div>`;
+      }
+
+      /* ---------- Flujo de caja del período ----------
+         Lo usan el Resumen del administrador y la vista "Flujo de caja e informes" del operador
+         (esta última es solo lectura: sin anular, sin editar, sin cartera ni deudas). */
+      function cajaFlowPeriodBarHTML(from, to, { reports = true } = {}) {
+        const periodBtn = (id, label) => `<button type="button" data-caja-act="period" data-period="${id}" aria-pressed="${cajaUI.period === id}"
+          class="px-3 py-1.5 rounded-lg text-xs font-display font-bold border transition ${cajaUI.period === id ? 'bg-[#13294B] text-white border-[#13294B]' : 'bg-white text-[#13294B] border-slate-300 hover:border-[#EB3C7D]'}">${label}</button>`;
+        return `
           <div class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-3 sm:p-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h3 class="font-display font-bold text-sm text-[#13294B]">Movimiento del período</h3>
+              <h3 class="font-display font-bold text-sm text-[#13294B]">Flujo de caja del período</h3>
               <p class="text-xs text-slate-500">${rangeLabel(from, to)}</p>
             </div>
             <div class="flex flex-wrap items-end gap-2">
@@ -8643,15 +8785,28 @@ notify pgrst, 'reload schema';</pre>
               ${cajaUI.period === 'custom' ? `
                 <label><span class="${INV_LABEL}">Desde</span><input type="date" data-caja-filter="from" value="${escapeHTML(from)}" class="${INV_INPUT} !w-auto" /></label>
                 <label><span class="${INV_LABEL}">Hasta</span><input type="date" data-caja-filter="to" value="${escapeHTML(to)}" class="${INV_INPUT} !w-auto" /></label>` : ''}
+              ${reports ? `
+                <button type="button" data-caja-act="flow-report" data-format="pdf" class="${INV_BTN_NAVY}">⬇️ Informe PDF</button>
+                <button type="button" data-caja-act="flow-report" data-format="csv" class="${INV_BTN_GHOST}">⬇️ Excel (CSV)</button>` : ''}
             </div>
-          </div>
+          </div>`;
+      }
+      function cajaFlowTilesHTML(s) {
+        const net = s.totalIn - s.cashOut;
+        return `
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             ${invTile('Entró (cobros e ingresos)', formatCOP(s.totalIn), `${formatCOP(s.inOT)} de OT · ${formatCOP(s.inOther)} otros`, 'text-[#006c10]')}
             ${invTile('Compras y gastos', formatCOP(s.totalOut), 'todas las formas de pago', 'text-[#C2185B]')}
             ${invTile('Salió de caja y banco', formatCOP(s.cashOut), `incluye ${formatCOP(s.debtPaid)} en abonos a deudas${s.fees ? ` y ${formatCOP(s.fees)} de comisiones` : ''}`, 'text-[#C2185B]')}
-            ${invTile('Flujo neto de dinero', formatCOP(s.totalIn - s.cashOut), s.cashDiff ? `diferencias de arqueo: ${formatCOP(s.cashDiff)}` : 'entradas − salidas reales', s.totalIn - s.cashOut >= 0 ? 'text-[#006c10]' : 'text-red-700')}
-          </div>
-          <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            ${invTile('Flujo neto de dinero', formatCOP(net), s.cashDiff ? `diferencias de arqueo: ${formatCOP(s.cashDiff)}` : 'entradas − salidas reales', net >= 0 ? 'text-[#006c10]' : 'text-red-700')}
+          </div>`;
+      }
+      function cajaFlowCardsHTML(s) {
+        const maxIn = Math.max(...Object.values(s.inBy), 1);
+        const maxOut = Math.max(...Object.values(s.outBy), 1);
+        const catEntries = Object.entries(s.cat).sort((a, b) => b[1] - a[1]);
+        const maxCat = Math.max(...catEntries.map(e => e[1]), 1);
+        return `
             ${card('⬇️ Cómo nos pagaron los clientes', 'Cobros e ingresos del período por medio de pago', `
               <div class="space-y-3">${Object.entries(CAJA_IN_METHODS).map(([k, mt]) => `
                 <div>
@@ -8679,8 +8834,201 @@ notify pgrst, 'reload schema';</pre>
                 <div>
                   <div class="flex items-center justify-between text-xs mb-1"><span class="font-semibold text-[#13294B]">${escapeHTML(CAJA_CATEGORIES[k] || k)}</span><span class="font-bold">${formatCOP(v)}</span></div>
                   ${cajaBar(v, maxCat, VIZ.s1)}
-                </div>`).join('')}</div>` : '<p class="text-xs text-slate-400 py-3">Sin compras ni gastos en el período.</p>')}
+                </div>`).join('')}</div>` : '<p class="text-xs text-slate-400 py-3">Sin compras ni gastos en el período.</p>')}`;
+      }
+      // Efecto neto de un movimiento sobre el dinero (efectivo + banco + link); las deudas no cuentan
+      function cajaMoneyEffect(m) {
+        return cajaEffects({ ...m, voided: false }).filter(e => CAJA_ACCOUNTS[e.k]).reduce((sum, e) => sum + e.d, 0);
+      }
+      function cajaFlowMovesInRange(from, to) {
+        return cajaSortMoves(cajaMoves().filter(m => m.date >= from && m.date <= to));
+      }
+      // Lista de movimientos del período, solo lectura (sin botones de anular ni de abrir OT)
+      function cajaFlowMovesTableHTML(from, to) {
+        const list = cajaFlowMovesInRange(from, to).reverse();
+        const LIMIT = 300;
+        const rows = list.slice(0, LIMIT).map(m => {
+          const eff = cajaMoneyEffect(m);
+          return `
+            <tr class="border-t border-[#E9ECEF] align-top ${m.voided ? 'opacity-50 line-through' : ''}">
+              <td class="px-3 py-2 text-xs whitespace-nowrap">${formatDateES(m.date)}</td>
+              <td class="px-3 py-2">${cajaTypeBadge(m)}${m.voided ? '<div class="text-[10px] font-bold text-red-700">ANULADO</div>' : ''}</td>
+              <td class="px-3 py-2 text-xs"><div class="font-semibold text-[#13294B]">${escapeHTML(cajaMoveDetail(m))}</div>
+                <div class="text-[11px] text-slate-500">${escapeHTML([m.type === 'egreso' && !cajaMoveDetail(m).startsWith(CAJA_CATEGORIES[m.category] || '\u0000') ? CAJA_CATEGORIES[m.category] : '', m.doc ? 'Doc. ' + m.doc : '', m.ref ? 'Ref. ' + m.ref : '', m.note].filter(Boolean).join(' · '))}</div></td>
+              <td class="px-3 py-2 text-xs">${escapeHTML(cajaMethodText(m))}</td>
+              <td class="px-3 py-2 text-right text-xs font-bold whitespace-nowrap">${formatCOP(m.type === 'arqueo' ? m.diff : m.amount)}</td>
+              <td class="px-3 py-2 text-right text-xs font-bold whitespace-nowrap ${m.voided ? 'text-slate-400' : eff > 0 ? 'text-[#006c10]' : eff < 0 ? 'text-[#C2185B]' : 'text-slate-400'}">${m.voided ? '—' : eff ? `${eff > 0 ? '+' : '−'}${formatCOP(Math.abs(eff))}` : 'queda como deuda'}</td>
+            </tr>`;
+        }).join('');
+        return `
+          <div class="overflow-x-auto rounded-xl border border-[#E9ECEF]">
+            <table class="w-full text-sm min-w-[860px]">
+              <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[10.5px] uppercase"><tr>
+                <th class="px-3 py-2 text-left w-24">Fecha</th><th class="px-3 py-2 text-left w-28">Tipo</th><th class="px-3 py-2 text-left">Detalle</th>
+                <th class="px-3 py-2 text-left w-44">Medio / forma de pago</th><th class="px-3 py-2 text-right w-28">Valor</th><th class="px-3 py-2 text-right w-36">Efecto en el dinero</th>
+              </tr></thead>
+              <tbody>${rows || '<tr><td colspan="6" class="px-3 py-8 text-center text-sm text-slate-400">Sin movimientos en el período.</td></tr>'}</tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-2">${list.length > LIMIT ? `Mostrando ${LIMIT} de ${list.length}: acota el rango o descarga el informe. ` : ''}Del más reciente al más antiguo. Los anulados se ven tachados y no suman.</p>`;
+      }
+      // Vista del operador: flujo de caja e informes, sin editar ni anular
+      function cajaRenderFlujoOperador() {
+        const [from, to] = cajaPeriodRange();
+        const s = cajaPeriodSummary(from, to);
+        return `
+          <div class="rounded-xl px-3 py-2.5 text-xs border bg-slate-50 border-slate-200 text-slate-700">👁️ <b>Solo lectura.</b> Puedes consultar el flujo de caja y descargar los informes. Para corregir o anular un registro, pídeselo al administrador.</div>
+          ${cajaFlowPeriodBarHTML(from, to)}
+          ${cajaFlowTilesHTML(s)}
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">${cajaFlowCardsHTML(s)}</div>
+          ${card('📋 Movimientos del período', rangeLabel(from, to), cajaFlowMovesTableHTML(from, to))}`;
+      }
+
+      /* ---------- Informe de flujo de caja (PDF y Excel), para administrador y operador ---------- */
+      function cajaFlowReportHTML(from, to) {
+        const s = cajaPeriodSummary(from, to);
+        const moves = cajaFlowMovesInRange(from, to);
+        const active = moves.filter(m => !m.voided);
+        const voidedCount = moves.length - active.length;
+        const net = s.totalIn - s.cashOut;
+        const who = admin.unlocked ? 'Administrador' : 'Operador (modo registro)';
+        const th = 'padding:6px 5px; font-size:8.5px; text-transform:uppercase; letter-spacing:0.03em; text-align:left; font-weight:800;';
+        const td = 'padding:5px; font-size:9.5px; border-bottom:1px solid #E9ECEF; vertical-align:top;';
+        const num = 'text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;';
+        const h = (txt) => `<div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:11px; color:#13294B; margin-bottom:5px; text-transform:uppercase;">${txt}</div>`;
+        const tile = (label, value, sub = '', color = '#13294B') => `
+          <div style="background:#F4F6F9; border:1px solid #E2E8F0; border-radius:10px; padding:9px 11px;">
+            <div style="font-size:8.5px; color:#64748B; font-weight:800; text-transform:uppercase; letter-spacing:0.03em;">${label}</div>
+            <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:14px; color:${color}; margin-top:2px;">${value}</div>
+            ${sub ? `<div style="font-size:9px; color:#64748B; margin-top:1px;">${sub}</div>` : ''}
           </div>`;
+        const miniTable = (title, rows, total) => `
+          <div class="pdf-avoid-break">
+            ${h(title)}
+            <table style="width:100%; border-collapse:collapse;"><tbody>
+              ${rows.map(([l, v]) => `<tr><td style="${td}">${l}</td><td style="${td} ${num}">${formatCOP(v)}</td></tr>`).join('') || `<tr><td style="${td} color:#94A3B8;">Sin movimientos</td><td style="${td}"></td></tr>`}
+              <tr style="background:#F4F6F9; font-weight:800; color:#13294B;"><td style="${td}">Total</td><td style="${td} ${num}">${formatCOP(total)}</td></tr>
+            </tbody></table>
+          </div>`;
+        const accRows = Object.entries(CAJA_ACCOUNTS).map(([k, a]) => {
+          const r = s.acc[k];
+          const end = r.open + r.in - r.out;
+          return `<tr><td style="${td} font-weight:700; color:#13294B;">${escapeHTML(a.short)}</td><td style="${td} ${num}">${formatCOP(r.open)}</td><td style="${td} ${num} color:#047857;">+${formatCOP(r.in)}</td><td style="${td} ${num} color:#BE185D;">−${formatCOP(r.out)}</td><td style="${td} ${num} font-weight:800; color:${end < 0 ? '#B91C1C' : '#13294B'};">${formatCOP(end)}</td></tr>`;
+        }).join('');
+        const totals = Object.values(s.acc).reduce((t, r) => ({ open: t.open + r.open, in: t.in + r.in, out: t.out + r.out }), { open: 0, in: 0, out: 0 });
+        const detailRows = active.map((m, i) => {
+          const eff = cajaMoneyEffect(m);
+          return `<tr style="background:${i % 2 ? '#FAFBFC' : '#FFFFFF'};">
+            <td style="${td} white-space:nowrap;">${formatDateES(m.date)}</td>
+            <td style="${td} white-space:nowrap;">${escapeHTML(CAJA_TYPES[m.type]?.short || m.type)}</td>
+            <td style="${td}">${escapeHTML(cajaMoveDetail(m))}${(() => {
+              const sub = [m.type === 'egreso' && !cajaMoveDetail(m).startsWith(CAJA_CATEGORIES[m.category] || '\u0000') ? CAJA_CATEGORIES[m.category] : '', m.doc ? 'Doc. ' + m.doc : ''].filter(Boolean).join(' · ');
+              return sub ? `<div style="color:#64748B; font-size:8.5px;">${escapeHTML(sub)}</div>` : '';
+            })()}</td>
+            <td style="${td}">${escapeHTML(cajaMethodText(m))}</td>
+            <td style="${td} ${num}">${formatCOP(m.type === 'arqueo' ? m.diff : m.amount)}</td>
+            <td style="${td} ${num} font-weight:700; color:${eff > 0 ? '#047857' : eff < 0 ? '#BE185D' : '#94A3B8'};">${eff ? `${eff > 0 ? '+' : '−'}${formatCOP(Math.abs(eff))}` : 'deuda'}</td>
+          </tr>`;
+        }).join('');
+        const catRows = Object.entries(s.cat).sort((a, b) => b[1] - a[1]).map(([k, v]) => [escapeHTML(CAJA_CATEGORIES[k] || k), v]);
+        return `
+          <div style="width:794px; background:#FFFFFF; color:#2B2D42; font-family:'Inter',Arial,sans-serif; box-sizing:border-box;">
+            <div class="pdf-avoid-break" style="background:#13294B; border-bottom:5px solid #EB3C7D; padding:16px 26px; color:#FFFFFF; display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                ${getLogoSVG('dark', 195, 44)}
+                <div style="font-size:10px; color:#CBD5E1; margin-top:4px;">Cra 45 #75-19, Barranquilla · Control de caja · www.tumecanico.shop</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:16px; color:#FCD116; letter-spacing:0.03em;">FLUJO DE CAJA</div>
+                <div style="font-family:'Montserrat',sans-serif; font-weight:700; font-size:12.5px; color:#FFFFFF; margin-top:2px;">${rangeLabel(from, to)}</div>
+                <div style="font-size:10px; color:#CBD5E1; margin-top:2px;">Generado: ${formatDateES(todayISO())} ${nowTimeHHMM()} · ${who}</div>
+              </div>
+            </div>
+            <div style="padding:16px 26px; display:flex; flex-direction:column; gap:12px;">
+              <div class="pdf-avoid-break" style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">
+                ${tile('Entró (cobros e ingresos)', formatCOP(s.totalIn), `${formatCOP(s.inOT)} de OT · ${formatCOP(s.inOther)} otros`, '#047857')}
+                ${tile('Compras y gastos', formatCOP(s.totalOut), 'todas las formas de pago', '#BE185D')}
+                ${tile('Salió de caja y banco', formatCOP(s.cashOut), `abonos a deudas ${formatCOP(s.debtPaid)}${s.fees ? ` · comisiones ${formatCOP(s.fees)}` : ''}`, '#BE185D')}
+                ${tile('Flujo neto de dinero', formatCOP(net), s.cashDiff ? `diferencias de arqueo ${formatCOP(s.cashDiff)}` : 'entradas − salidas reales', net >= 0 ? '#047857' : '#B91C1C')}
+              </div>
+              <div class="pdf-avoid-break">
+                ${h('Cuadre por cuenta')}
+                <table style="width:100%; border-collapse:collapse;">
+                  <thead><tr style="background:#13294B; color:#FFFFFF;"><th style="${th}">Cuenta</th><th style="${th} text-align:right;">Saldo inicial</th><th style="${th} text-align:right;">Entradas</th><th style="${th} text-align:right;">Salidas</th><th style="${th} text-align:right;">Saldo final</th></tr></thead>
+                  <tbody>${accRows}</tbody>
+                  <tfoot><tr style="background:#F4F6F9; font-weight:800; color:#13294B;"><td style="${td}">Total</td><td style="${td} ${num}">${formatCOP(totals.open)}</td><td style="${td} ${num}">+${formatCOP(totals.in)}</td><td style="${td} ${num}">−${formatCOP(totals.out)}</td><td style="${td} ${num}">${formatCOP(totals.open + totals.in - totals.out)}</td></tr></tfoot>
+                </table>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px;">
+                ${miniTable('Ingresos por medio de pago', Object.entries(CAJA_IN_METHODS).filter(([k]) => s.inBy[k]).map(([k, mt]) => [escapeHTML(mt.short || mt.label), s.inBy[k]]), s.totalIn)}
+                ${miniTable('Egresos por forma de pago', Object.entries(CAJA_OUT_METHODS).filter(([k]) => s.outBy[k]).map(([k, mt]) => [escapeHTML(mt.short || mt.label), s.outBy[k]]), s.totalOut)}
+                ${miniTable('Gastos por categoría', catRows, catRows.reduce((x, r) => x + r[1], 0))}
+              </div>
+              <div>
+                ${h(`Detalle de movimientos (${active.length})`)}
+                ${active.length ? `
+                  <table style="width:100%; border-collapse:collapse;">
+                    <thead><tr style="background:#13294B; color:#FFFFFF;"><th style="${th}">Fecha</th><th style="${th}">Tipo</th><th style="${th}">Detalle</th><th style="${th}">Medio / forma</th><th style="${th} text-align:right;">Valor</th><th style="${th} text-align:right;">Efecto dinero</th></tr></thead>
+                    <tbody>${detailRows}</tbody>
+                  </table>` : `<div style="border:1px dashed #CBD5E1; border-radius:10px; padding:18px; text-align:center; color:#64748B; font-size:11px;">Sin movimientos entre el ${formatDateES(from)} y el ${formatDateES(to)}.</div>`}
+              </div>
+              <div style="font-size:8.5px; color:#64748B; line-height:1.5;">
+                Valores con IVA, por la fecha de cada cobro o pago. "Efecto dinero" es lo que el movimiento sumó o restó a efectivo, banco y link de pagos; las compras con tarjeta, a crédito o pagadas por socios no sacan dinero ese día: quedan como deuda.${voidedCount ? ` Hay ${voidedCount} movimiento(s) anulado(s) en el período que no se incluyen.` : ''}
+              </div>
+            </div>
+          </div>`;
+      }
+      function cajaFlowReportCSVLines(from, to) {
+        const s = cajaPeriodSummary(from, to);
+        const lines = [
+          ['INFORME DE FLUJO DE CAJA'],
+          ['Período', `${from} a ${to}`],
+          ['Generado', `${todayISO()} ${nowTimeHHMM()}`, admin.unlocked ? 'Administrador' : 'Operador (modo registro)'],
+          [],
+          ['RESUMEN'],
+          ['Entró (cobros e ingresos)', s.totalIn],
+          ['  de OT', s.inOT],
+          ['  otros ingresos', s.inOther],
+          ['Compras y gastos (todas las formas de pago)', s.totalOut],
+          ['Salió de caja y banco', s.cashOut],
+          ['  abonos a deudas', s.debtPaid],
+          ['  comisiones', s.fees],
+          ['Flujo neto de dinero', s.totalIn - s.cashOut],
+          ['Diferencias de arqueo', s.cashDiff],
+          [],
+          ['CUADRE POR CUENTA'],
+          ['Cuenta', 'Saldo inicial', 'Entradas', 'Salidas', 'Saldo final']
+        ];
+        Object.entries(CAJA_ACCOUNTS).forEach(([k, a]) => { const r = s.acc[k]; lines.push([a.label, r.open, r.in, r.out, r.open + r.in - r.out]); });
+        lines.push([], ['INGRESOS POR MEDIO DE PAGO']);
+        Object.entries(CAJA_IN_METHODS).forEach(([k, mt]) => lines.push([mt.label, s.inBy[k]]));
+        lines.push([], ['EGRESOS POR FORMA DE PAGO']);
+        Object.entries(CAJA_OUT_METHODS).forEach(([k, mt]) => lines.push([mt.label, s.outBy[k]]));
+        lines.push([], ['GASTOS POR CATEGORÍA']);
+        Object.entries(s.cat).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => lines.push([CAJA_CATEGORIES[k] || k, v]));
+        lines.push([], ['MOVIMIENTOS DEL PERÍODO'], ...cajaMovesCSVLines(cajaFlowMovesInRange(from, to)));
+        return lines;
+      }
+      async function cajaDownloadFlowReport(format, btn) {
+        const [from, to] = cajaPeriodRange();
+        const base = `Flujo_de_Caja_${from}${from === to ? '' : '_a_' + to}`;
+        if (format === 'csv') {
+          invDownloadCSV(cajaFlowReportCSVLines(from, to), `${base}.csv`);
+          showToast('Informe de flujo de caja descargado en Excel (CSV).', 'success');
+          return;
+        }
+        const original = btn ? btn.innerHTML : '';
+        try {
+          if (btn) { btn.disabled = true; btn.innerHTML = 'Generando…'; }
+          const blob = await generatePDFBlobFromHTML(cajaFlowReportHTML(from, to));
+          triggerBlobDownload(blob, `${base}.pdf`);
+          showToast('Informe de flujo de caja descargado en PDF.', 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(`No se pudo generar el PDF: ${err.message || err}`, 'danger');
+        } finally {
+          if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = original; }
+        }
       }
 
       /* ---------- Pestaña Registrar y movimientos ---------- */
@@ -8691,8 +9039,11 @@ notify pgrst, 'reload schema';</pre>
         const btnGroup = (field, options, current) => `<div class="flex flex-wrap gap-1.5" role="group">${Object.entries(options).map(([k, o]) => `
           <button type="button" data-caja-act="set" data-field="${field}" data-value="${k}" aria-pressed="${current === k}"
             class="px-3 py-2 rounded-xl text-xs font-display font-bold border transition ${current === k ? 'bg-[#13294B] text-white border-[#13294B]' : 'bg-white text-[#13294B] border-slate-300 hover:border-[#EB3C7D]'}">${o.icon || ''} ${escapeHTML(o.label)}</button>`).join('')}</div>`;
-        const input = (name, label, attrs = '', cls = '') => `<label class="block ${cls}"><span class="${INV_LABEL}">${label}</span><input name="${name}" data-caja-draft value="${escapeHTML(String(d[name] ?? ''))}" autocomplete="off" ${attrs} class="${INV_INPUT}" /></label>`;
-        const moneyAttrs = 'type="text" inputmode="numeric" placeholder="$ 0"';
+        const input = (name, label, attrs = '', cls = '') => {
+          const val = attrs.includes('data-money') ? moneyInputValue(d[name]) : escapeHTML(String(d[name] ?? ''));
+          return `<label class="block ${cls}"><span class="${INV_LABEL}">${label}</span><input name="${name}" data-caja-draft value="${val}" autocomplete="off" ${attrs} class="${INV_INPUT}" /></label>`;
+        };
+        const moneyAttrs = 'type="text" inputmode="numeric" placeholder="$ 0" data-money';
         let fields = '';
         let info = '';
         if (kind === 'ingreso') {
@@ -9066,7 +9417,7 @@ notify pgrst, 'reload schema';</pre>
                   </label>`).join('')}
                 <label class="block rounded-xl border border-[#E9ECEF] bg-[#F4F6F9] px-2.5 py-2">
                   <span class="text-[11px] font-bold text-[#13294B]">Otro valor</span>
-                  <input data-caja-count="other" type="text" inputmode="numeric" value="${escapeHTML(String(c.other))}" placeholder="$ 0" class="${INV_INPUT} !py-1.5 mt-1" aria-label="Otro valor contado" />
+                  <input data-caja-count="other" type="text" inputmode="numeric" autocomplete="off" data-money value="${moneyInputValue(c.other)}" placeholder="$ 0" class="${INV_INPUT} !py-1.5 mt-1" aria-label="Otro valor contado" />
                 </label>
               </div>
               <div id="cajaCountSummary">${cajaCountSummaryHTML()}</div>
@@ -9114,7 +9465,7 @@ notify pgrst, 'reload schema';</pre>
             ${card('🏁 Saldos iniciales', 'Lo que había el día que empezaste a usar la caja. Para deudas con proveedores anteriores, registra un egreso con "Crédito proveedor".', `
               <form id="cajaInitForm" class="grid grid-cols-2 sm:grid-cols-6 gap-3 items-end" novalidate>
                 <label class="block col-span-2 sm:col-span-3"><span class="${INV_LABEL}">Cuenta</span><select name="account" class="${INV_INPUT}">${accOpts.map(([k, l]) => `<option value="${k}">${escapeHTML(l)}</option>`).join('')}</select></label>
-                <label class="block"><span class="${INV_LABEL}">Valor</span><input name="amount" type="text" inputmode="numeric" placeholder="$ 0" class="${INV_INPUT}" /></label>
+                <label class="block"><span class="${INV_LABEL}">Valor</span><input name="amount" type="text" inputmode="numeric" autocomplete="off" data-money placeholder="$ 0" class="${INV_INPUT}" /></label>
                 <label class="block col-span-1 sm:col-span-2"><span class="${INV_LABEL}">Fecha</span><input name="date" type="date" value="${escapeHTML(cfg.startDate || todayISO())}" class="${INV_INPUT}" /></label>
                 <div class="col-span-2 sm:col-span-6 flex justify-end"><button type="submit" class="${INV_BTN_PRIMARY}">Registrar saldo inicial</button></div>
               </form>
@@ -9146,6 +9497,11 @@ notify pgrst, 'reload schema';</pre>
 
       /* ---------- Exportar ---------- */
       function cajaExportCSV(list, filename) {
+        const lines = cajaMovesCSVLines(list);
+        invDownloadCSV(lines, filename);
+        showToast(`Descargados ${lines.length - 1} movimiento(s) de caja.`, 'success');
+      }
+      function cajaMovesCSVLines(list) {
         const lines = [['Fecha', 'Tipo', 'Detalle', 'Medio / forma de pago', 'Categoría', 'OT', 'Proveedor / tercero', 'NIT', 'Socio', 'Factura / soporte', 'Referencia', 'Valor', 'Comisión',
           'Efecto caja', 'Efecto banco', 'Efecto link de pagos', 'Efecto deudas', 'Vence', 'Observación', 'Estado']];
         cajaSortMoves([...list]).forEach(m => {
@@ -9156,8 +9512,7 @@ notify pgrst, 'reload schema';</pre>
             m.type === 'ingreso' ? m.payee : cajaMovePayee(m), m.supplierNit, m.partner, m.doc, m.ref, m.type === 'arqueo' ? m.diff : m.amount, m.fee || '',
             on('efectivo'), on('banco'), on('pasarela'), debt, m.dueDate, m.note, m.voided ? 'Anulado' : 'Vigente']);
         });
-        invDownloadCSV(lines, filename);
-        showToast(`Descargados ${lines.length - 1} movimiento(s) de caja.`, 'success');
+        return lines;
       }
 
       /* ---------- Eventos ---------- */
@@ -9170,7 +9525,7 @@ notify pgrst, 'reload schema';</pre>
         if (!admin.unlocked) {
           if (!CAJA_OPERATOR_ACTS.includes(act)) return;
           if (act === 'kind' && !CAJA_OPERATOR_KINDS.includes(a.dataset.kind)) return;
-          if (['kind', 'set', 'clear-form'].includes(act) && !cajaUI.operator) return;
+          if (CAJA_OPERATOR_MODE_ACTS.includes(act) && !cajaUI.operator) return;
         }
         const goForm = (kind, draft) => {
           cajaUI.kind = kind;
@@ -9192,10 +9547,17 @@ notify pgrst, 'reload schema';</pre>
           case 'open-admin': cajaUI.returnFocus = null; closeCajaPanel(); openAdminPanel(); break;
           case 'operator-on':
             cajaUI.operator = true;
+            cajaUI.opTab = a.dataset.optab === 'flujo' ? 'flujo' : 'registrar';
             if (!CAJA_OPERATOR_KINDS.includes(cajaUI.kind)) cajaUI.kind = 'ingreso';
             renderCajaPanel();
-            setTimeout(() => document.querySelector('#cajaMoveForm [name="amount"]')?.focus(), 30);
+            if (cajaUI.opTab === 'registrar') setTimeout(() => document.querySelector('#cajaMoveForm [name="amount"]')?.focus(), 30);
             break;
+          case 'op-tab':
+            cajaUI.opTab = a.dataset.tab === 'flujo' ? 'flujo' : 'registrar';
+            renderCajaPanel();
+            document.getElementById('cajaScroller')?.scrollTo(0, 0);
+            break;
+          case 'flow-report': cajaDownloadFlowReport(a.dataset.format, a); break;
           case 'operator-off':
             cajaUI.operator = false;
             cajaUI.lockDirty = true;
@@ -9313,7 +9675,7 @@ notify pgrst, 'reload schema';</pre>
             if (t.name === 'amount' && d.from === 'pasarela' && !d._feeTouched) {
               const pct = cajaConfig().linkFeePct;
               const amt = Math.round(invParseNumber(d.amount));
-              if (pct && amt) { d.fee = String(Math.round(amt * pct / 100)); const fe = t.form.elements.fee; if (fe) fe.value = d.fee; }
+              if (pct && amt) { d.fee = String(Math.round(amt * pct / 100)); const fe = t.form.elements.fee; if (fe) fe.value = moneyInputValue(d.fee); }
             }
             if (t.name === 'fee') d._feeTouched = true;
           }
@@ -12385,7 +12747,7 @@ notify pgrst, 'reload schema';`;
           return { status: st, count: list.length, value: s.netRevenue };
         });
 
-        // Ventas por persona que atendió al cliente (orden fijo: Pedro, Ronald, Otro, Sin registrar)
+        // Ventas por persona que atendió al cliente (orden fijo: Pedro, Ronald, Luzmary, Otro, Sin registrar)
         const techMap = new Map();
         revenueOrders.forEach(o => {
           const m = orderMetrics(o);
@@ -12443,7 +12805,29 @@ notify pgrst, 'reload schema';`;
           .sort((a, b) => a.f.partsMarginPct - b.f.partsMarginPct)
           .slice(0, 8);
 
+        // Caja del mismo período: cobros, gastos reales, saldos y deudas (foto de hoy)
+        const caja = (() => {
+          const from = period.from < ADMIN_ANALYSIS_START ? ADMIN_ANALYSIS_START : period.from;
+          const r = cajaSalesReconciliation(from, period.to < from ? from : period.to);
+          const b = cajaBalances();
+          const debts = cajaDebts(b);
+          const receivables = cajaReceivables().filter(x => x.pending >= 1);
+          const payables = cajaPayables();
+          const cash = b.get('efectivo') || 0, bank = b.get('banco') || 0, link = b.get('pasarela') || 0;
+          return {
+            ...r,
+            hasMoves: cajaActiveMoves().length > 0,
+            cash, bank, link, available: cash + bank + link,
+            debts, debtTotal: debts.tarjeta + debts.provTotal + debts.sociosTotal,
+            receivables, receivableTotal: receivables.reduce((x, y) => x + y.pending, 0),
+            payables, payableTotal: payables.reduce((x, y) => x + y.pending, 0),
+            // Utilidad con los gastos operativos realmente registrados en la caja (en vez de los costos fijos estimados)
+            realOperatingProfit: sum.grossProfit - r.opExpenses
+          };
+        })();
+
         return {
+          caja,
           costs, fixedMonthly, fixedPeriod, period, sum, operatingProfit, operatingMarginPct,
           breakevenRevenue, breakevenOrders, marginSource, avgTicket, monthly, byStatus,
           technicians, reqByStatus, inShopValue, toBuyValue, suppliers, topParts, lowMargin,
@@ -13037,6 +13421,60 @@ notify pgrst, 'reload schema';`;
         return card(`Órdenes cerradas en el período (${rows.length})`, `${escapeHTML(d.period.label)} · haz clic en una orden para abrirla`, body);
       }
 
+      // Sección Caja del Panel Admin: mismo período del panel, mismas cifras que la Caja
+      function buildAdminCajaSectionHTML(d) {
+        const c = d.caja;
+        const s = c.s;
+        const flow = s.totalIn - s.cashOut;
+        const realGood = c.realOperatingProfit >= 0;
+        const tiles = [
+          kpiTile({ label: 'Cobrado en el período (IVA inc.)', value: formatCOP(c.collected), tone: c.collected > 0 ? 'good' : '', sub: `${formatCOP(s.inOT)} de OT · ${formatCOP(s.inOther)} otros ingresos` }),
+          kpiTile({ label: 'Compras y gastos registrados', value: formatCOP(s.totalOut), sub: `Gastos operativos ${formatCOP(c.opExpenses)} · repuestos e inventario ${formatCOP(c.purchases)}` }),
+          kpiTile({ label: 'Flujo neto de dinero', value: formatCOP(flow), tone: flow >= 0 ? 'good' : 'bad', icon: flow >= 0 ? '▲ ' : '▼ ', sub: `Entró ${formatCOP(s.totalIn)} − salió de caja y banco ${formatCOP(s.cashOut)}` }),
+          kpiTile({ label: 'Disponible hoy', value: formatCOP(c.available), tone: c.available < 0 ? 'bad' : '', sub: `Efectivo ${formatCOP(c.cash)} · Banco ${formatCOP(c.bank)} · Link ${formatCOP(c.link)}` }),
+          kpiTile({ label: 'Por cobrar a clientes (hoy)', value: formatCOP(c.receivableTotal), tone: c.receivableTotal >= 1 ? 'bad' : '', sub: `${c.receivables.length} OT con saldo · ${c.receivables.filter(x => x.delivered).length} ya entregada(s)` }),
+          kpiTile({ label: 'Deudas (hoy)', value: formatCOP(c.debtTotal), sub: `Tarjeta ${formatCOP(c.debts.tarjeta)} · Proveedores ${formatCOP(c.debts.provTotal)} · Socios ${formatCOP(c.debts.sociosTotal)}` }),
+          kpiTile({ label: 'Compras sin pago registrado', value: formatCOP(c.payableTotal), sub: `${c.payables.length} compra(s) de OT o inventario sin registrar cómo se pagaron` }),
+          kpiTile({
+            label: 'Utilidad con gastos reales', value: formatCOP(c.realOperatingProfit), tone: realGood ? 'good' : 'bad', icon: realGood ? '▲ ' : '▼ ',
+            sub: `Utilidad bruta ${formatCOP(d.sum.grossProfit)} − gastos operativos de la caja ${formatCOP(c.opExpenses)}`
+          })
+        ].join('');
+
+        const opCats = Object.entries(s.cat).filter(([k, v]) => v > 0 && !CAJA_COGS_CATEGORIES.includes(k)).sort((a, b) => b[1] - a[1]);
+        const maxCat = Math.max(d.fixedPeriod, ...opCats.map(e => e[1]), 1);
+        const gap = c.opExpenses - d.fixedPeriod;
+        const expensesBody = `
+          ${opCats.length ? `<div class="space-y-3">${opCats.map(([k, v]) => `
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1"><span class="font-semibold text-[#13294B]">${escapeHTML(CAJA_CATEGORIES[k] || k)}</span><span class="font-bold tabular-nums">${formatCOP(v)}</span></div>
+              ${cajaBar(v, maxCat, VIZ.s2)}
+            </div>`).join('')}</div>` : '<p class="text-xs text-slate-400 py-2">Sin gastos operativos registrados en la caja en este período.</p>'}
+          <div class="mt-4 pt-3 border-t border-[#E9ECEF] space-y-1.5 text-sm">
+            <div class="flex justify-between"><span class="text-slate-600">Gastos operativos reales (caja)</span><b class="tabular-nums">${formatCOP(c.opExpenses)}</b></div>
+            <div class="flex justify-between"><span class="text-slate-600">Costos fijos estimados del período</span><b class="tabular-nums">${formatCOP(d.fixedPeriod)}</b></div>
+            ${d.fixedPeriod > 0 || c.opExpenses > 0 ? `<div class="flex justify-between font-display font-bold ${gap > 0 ? 'text-[#dc3c3d]' : 'text-[#006c10]'}"><span>${gap > 0 ? 'Gastado por encima de lo estimado' : 'Por debajo de lo estimado'}</span><span class="tabular-nums">${formatCOP(Math.abs(gap))}</span></div>` : ''}
+          </div>
+          <p class="mt-2 text-[11px] text-slate-400">Valores pagados según la caja (con IVA cuando lo tengan). Las compras de repuestos, inventario y consignación (${formatCOP(c.purchases)}) no se cuentan aquí porque ya están en el costo de repuestos de las OT.${s.cashDiff ? ` Diferencias de arqueo en el período: ${formatCOP(s.cashDiff)}.` : ''}</p>`;
+
+        return `
+          <section class="rounded-2xl border-2 border-[#13294B]/15 bg-[#EEF2F8] p-3 sm:p-4 space-y-3">
+            <header class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="font-display font-extrabold text-base text-[#13294B]">💰 Caja y flujo de dinero</h3>
+                <p class="text-xs text-slate-500">${escapeHTML(d.period.label)} · ${rangeLabel(c.from, c.to)} · mismas cifras que el módulo Caja</p>
+              </div>
+              <button type="button" data-admin-open-caja class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#13294B] hover:bg-[#1E3A68] text-white text-xs font-display font-bold transition">Abrir Caja en este período →</button>
+            </header>
+            ${c.hasMoves ? '' : `<div class="rounded-xl px-3 py-2 text-xs border bg-amber-50 border-amber-200 text-amber-900">⚠️ La caja aún no tiene movimientos: registra los saldos iniciales y los cobros para ver aquí lo cobrado, los gastos y los saldos reales.</div>`}
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${tiles}</div>
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              ${card('🔁 Ventas vs. cobros', 'Por qué las ventas de las OT no son iguales a lo que entró a la caja', cajaReconciliationHTML(c))}
+              ${card('🗂️ Gastos reales vs. costos fijos', 'Gastos operativos registrados en la caja frente a los costos fijos que estimaste', expensesBody)}
+            </div>
+          </section>`;
+      }
+
       function kpiTile({ label, value, sub = '', tone = '', icon = '' }) {
         const toneCls = tone === 'good' ? 'text-[#006c10]' : tone === 'bad' ? 'text-[#dc3c3d]' : 'text-[#13294B]';
         return `
@@ -13142,7 +13580,7 @@ notify pgrst, 'reload schema';`;
         const noFixed = d.fixedMonthly <= 0;
 
         const kpis = [
-          kpiTile({ label: 'Ingresos netos (sin IVA)', value: formatCOP(s.netRevenue), sub: `${s.count} orden(es) entregada(s) · ${escapeHTML(d.period.label)}` }),
+          kpiTile({ label: 'Ventas netas (sin IVA)', value: formatCOP(s.netRevenue), sub: `${s.count} OT entregada(s) · ${escapeHTML(d.period.label)} · lo cobrado está en la sección Caja` }),
           kpiTile({ label: 'Margen repuestos y subcontratados', value: fmtPct(s.partsMarginPct), sub: `Utilidad ${formatCOP(s.netParts - s.netPartsCost)} · venta ${formatCOP(s.netParts)} − costo ${formatCOP(s.netPartsCost)} (sin IVA)` }),
           kpiTile({ label: 'Costos fijos del período', value: formatCOP(d.fixedPeriod), sub: `${formatCOP(d.fixedMonthly)}/mes prorrateado a ${d.period.days} día(s)` }),
           kpiTile({
@@ -13159,6 +13597,7 @@ notify pgrst, 'reload schema';`;
         ].join('');
 
         const goalsBody = buildGoalsCardBodyHTML(d);
+        const cajaSection = buildAdminCajaSectionHTML(d);
 
         const beBody = d.breakevenRevenue === null
           ? `<p class="text-sm text-slate-500">${noFixed ? 'Registra tus costos fijos para calcular el punto de equilibrio.' : 'Aún no hay ventas con margen para calcularlo.'}</p>`
@@ -13270,6 +13709,8 @@ notify pgrst, 'reload schema';`;
 
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${kpis}</div>
 
+          ${cajaSection}
+
           ${buildClosedReportsCardHTML(d)}
 
           <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
@@ -13334,6 +13775,7 @@ notify pgrst, 'reload schema';`;
             <b>El análisis del negocio empieza el ${formatDateES(ADMIN_ANALYSIS_START)}</b>: las órdenes cerradas o ingresadas antes de esa fecha no se cuentan en los indicadores, gráficos ni informes.
             Cifras sin IVA (los precios de la app incluyen IVA 19%; se descuenta tanto en ventas como en costo de repuestos).
             Los ingresos, la utilidad, los repuestos vendidos y las ventas por persona se reconocen en la <b>fecha de cierre y entrega</b> de cada orden (estado "Entregada").
+            La sección <b>Caja y flujo de dinero</b> usa la fecha de cada pago o gasto registrado en la Caja (con IVA), igual que el módulo Caja; "Ventas vs. cobros" explica la diferencia con las ventas.
             Las secciones "Órdenes por estado", "Alertas" y "Proveedores" usan la fecha de ingreso de la orden. Los costos fijos usan los valores mensuales actuales para todos los meses.
             ${d.deliveredWithoutClose ? `<b>${d.deliveredWithoutClose} orden(es) entregada(s) no tienen fecha de cierre registrada</b> (son anteriores a este cambio) y se cuentan con su fecha de ingreso; puedes corregirlas con "Corregir fechas" en cada orden.` : ''}
             ${state.orders.some(o => o._isSample) ? 'La orden de demostración no se incluye en los cálculos.' : ''}
@@ -13386,6 +13828,13 @@ notify pgrst, 'reload schema';`;
         });
 
         dash.querySelector('[data-admin-open-sql]')?.addEventListener('click', openAdminSqlDialog);
+        dash.querySelector('[data-admin-open-caja]')?.addEventListener('click', () => {
+          // La caja abre en el mismo rango del panel para que las cifras coincidan
+          cajaUI.period = 'custom';
+          cajaUI.from = d.caja.from;
+          cajaUI.to = d.caja.to;
+          openCajaPanel({ tab: 'resumen' });
+        });
         dash.querySelector('[data-admin-export-json]')?.addEventListener('click', handleExportJSON);
         dash.querySelector('[data-admin-import-json]')?.addEventListener('change', (e) => {
           handleImportJSON(e.target.files?.[0]);
