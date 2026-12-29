@@ -404,6 +404,10 @@
     .gn-r.det { padding: 6px 0; border-top: 0; } .gn-r.det .gn-l { padding-left: 16px; font-weight: 500; } .gn-r.det .gn-b { height: 12px; } .gn-r.det .gn-v { font-size: 13.5px; font-weight: 600; }
     .gn-f { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: var(--bg); } .gn-f .t { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 13.5px; color: var(--navy); } .gn-f .m { height: 10px; margin: 9px 0 8px; border-radius: 5px; background: #DCE2EA; overflow: hidden; } .gn-f .m i { display: block; height: 100%; border-radius: 5px; } .gn-f p { font-size: 12.5px; color: var(--mut); }
     @media (max-width: 767px) { .gn-r { grid-template-columns: minmax(0,1fr) auto 38px; gap: 5px 10px; } .gn-r .gn-v { grid-column: 2 / -1; } .gn-r .gn-b { grid-column: 1 / 3; grid-row: 2; height: 16px; } .gn-r .gn-p { grid-column: 3; grid-row: 2; } .gn-r.det .gn-b { height: 9px; } .gn-r.h { display: none; } .gn-l { align-self: start; } }
+    /* Costo real según la requisición */
+    .rcn { padding: 12px 20px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; color: var(--mut); } .rcn b { color: var(--navy); }
+    .rcn .w, .rcw { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--warn-s); color: var(--warn); font-size: 12.5px; line-height: 1.45; } .rcn .w b, .rcw b { color: inherit; }
+    .gn-w { margin-top: 12px; padding: 12px 16px; border-radius: 12px; background: var(--warn-s); color: var(--warn); font-size: 13px; line-height: 1.5; } .gn-w ul { margin-top: 6px; } .gn-w li button { text-align: left; padding: 4px 0; } .gn-w li button:hover { text-decoration: underline; }
     @media print { #poModal, #v2Nav, #v2Main, #v2Bot, #v2More, #v2Demo, #v2Pal, #invPanel, #cajaPanel, #adminPanel { display: none !important; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
   </style>
@@ -1890,6 +1894,49 @@ notify pgrst, 'reload schema';</pre>
         return `${fin.activeLabor.length}/${MAX_LABOR_ROWS} M.O. · ${fin.activeParts.length - subs}/${MAX_PARTS_ROWS} Rep.${subs ? ` · ${subs} Sub.` : ''}`;
       }
 
+      /* ---------- Costo real de la orden ----------
+         Regla del taller: si la requisición tiene costos, ella define el costo del trabajo; si no, se usa el costo cotizado. */
+      function reqCostItems(order) {
+        return (order.requisition?.items || []).filter(it => String(it.description || '').trim() || parseNum(it.cost) > 0);
+      }
+      // Compara la cotización con la requisición: costo real de cada repuesto, gastos que no se cotizaron y lo que parece faltar
+      function orderCostDetail(order, fin = computeOrderFinancials(order)) {
+        if (fin.costSource !== 'requisicion') {
+          return { parts: fin.activeParts.map(p => ({ ...p, realCost: p.rowTotalCost, inReq: true })), extras: [], missing: [], unpriced: [], missingCost: 0, incomplete: false };
+        }
+        const pool = reqCostItems(order).map(it => ({ it, cost: Math.max(0, parseNum(it.cost)), used: false, freeInQuote: false }));
+        const groups = new Map();
+        fin.activeParts.forEach((p, i) => {
+          const k = invFoldText(p.description) || '#' + i;
+          if (!groups.has(k)) groups.set(k, { parts: [], rows: [] });
+          groups.get(k).parts.push({ ...p, realCost: 0, inReq: false });
+        });
+        const take = (g, test) => pool.forEach(r => { if (!r.used && test(r.it)) { r.used = true; g.rows.push(r); } });
+        groups.forEach((g, k) => take(g, it => invFoldText(it.description) === k));
+        groups.forEach(g => { if (!g.rows.length) take(g, it => it.invCode && g.parts.some(p => p.invCode === it.invCode)); });
+        const parts = [];
+        groups.forEach(g => {
+          const quoted = g.parts.reduce((s, p) => s + p.rowTotalCost, 0), real = g.rows.reduce((s, r) => s + r.cost, 0);
+          g.rows.forEach(r => { r.freeInQuote = quoted === 0; });
+          g.parts.forEach(p => {
+            p.inReq = g.rows.length > 0;
+            p.realCost = real * (quoted > 0 ? p.rowTotalCost / quoted : 1 / g.parts.length);
+            parts.push(p);
+          });
+        });
+        const extras = pool.filter(r => !r.used);
+        const missing = parts.filter(p => !p.inReq && p.rowTotalCost > 0);
+        const unpriced = pool.filter(r => r.cost <= 0 && !r.freeInQuote).map(r => r.it);
+        const missingCost = missing.reduce((s, p) => s + p.rowTotalCost, 0);
+        // Un repuesto puede estar en la requisición con otro nombre: solo se avisa si los demás gastos no alcanzan a explicarlo
+        const incomplete = unpriced.length > 0 || (missingCost > 0 && extras.reduce((s, r) => s + r.cost, 0) < missingCost * 0.7);
+        return { parts, extras, missing, unpriced, missingCost, incomplete };
+      }
+      function costGapText(det) {
+        const names = (list) => list.slice(0, 3).map(x => String(x.description || 'sin nombre').trim()).join(', ') + (list.length > 3 ? ` y ${list.length - 3} más` : '');
+        return [det.missing.length ? `No aparece en la requisición: ${names(det.missing)} (cotizado en ${formatCOP(det.missingCost)}).` : '', det.unpriced.length ? `Sin costo en la requisición: ${names(det.unpriced)}.` : ''].filter(Boolean).join(' ');
+      }
+
       function computeOrderFinancials(order) {
         const laborRows = (order.quote?.labor || []).map(row => {
           const hours = Math.max(0, parseNum(row.hours));
@@ -1943,7 +1990,14 @@ notify pgrst, 'reload schema';</pre>
         const activeSubs = activeParts.filter(isSubPartRow);
 
         const laborTotalSale = activeLabor.reduce((s, r) => s + r.salePrice, 0);
-        const partsTotalCost = activeParts.reduce((s, r) => s + r.rowTotalCost, 0);
+        const partsQuotedCost = activeParts.reduce((s, r) => s + r.rowTotalCost, 0);
+        const reqItems = reqCostItems(order);
+        const reqCost = reqItems.reduce((s, it) => s + Math.max(0, parseNum(it.cost)), 0);
+        const costSource = reqCost > 0 ? 'requisicion' : 'cotizacion';
+        const partsTotalCost = reqCost > 0 ? reqCost : partsQuotedCost;
+        const subsTotalCost = reqCost > 0
+          ? reqItems.reduce((s, it) => s + (it.subcontract ? Math.max(0, parseNum(it.cost)) : 0), 0)
+          : activeSubs.reduce((s, r) => s + r.rowTotalCost, 0);
         const partsTotalSale = activeParts.reduce((s, r) => s + r.rowTotalSale, 0);
         const partsProfit = partsTotalSale - partsTotalCost;
 
@@ -1951,7 +2005,7 @@ notify pgrst, 'reload schema';</pre>
         const hasPartsFinancials = partsTotalCost > 0 || partsTotalSale > 0;
         const partsMarginPct = partsTotalSale > 0
           ? ((partsTotalSale - partsTotalCost) / partsTotalSale) * 100
-          : (partsTotalCost > 0 ? -100 : null);
+          : (partsTotalCost > 0 && activeParts.length > 0 ? -100 : null); // solo mano de obra con gastos: no hay margen de repuestos
 
         const isMarginAlert = hasPartsFinancials && partsMarginPct !== null && partsMarginPct < MIN_PARTS_MARGIN;
 
@@ -1972,6 +2026,9 @@ notify pgrst, 'reload schema';</pre>
           activeSubs,
           laborTotalSale,
           partsTotalCost,
+          partsQuotedCost,
+          subsTotalCost,
+          costSource,
           partsTotalSale,
           partsProfit,
           hasPartsFinancials,
@@ -4327,12 +4384,22 @@ notify pgrst, 'reload schema';</pre>
         saveToStorageImmediate();
         if (state.activeTab === 'req') {
           renderTabRequisition(document.getElementById('tabContentMount'), order);
+          updateLiveHeaderAndSidebar(order);
         }
         if (stockNotes.length) {
           showToast(`Se sincronizaron ${added} repuesto(s). Sin existencias suficientes en bodega: ${stockNotes.join(', ')}. Lo que falta quedó como Compra directa: registra proveedor, factura y costo real.`, 'warning');
         } else {
           showToast(added > 0 ? `Se sincronizaron ${added} artículo(s) hacia la requisición.` : 'Los repuestos y subcontratados de la cotización ya estaban en la requisición.', 'success');
         }
+      }
+
+      function reqCostNoteHTML(order) {
+        const fin = computeOrderFinancials(order), det = orderCostDetail(order, fin), dif = fin.partsTotalCost - fin.partsQuotedCost;
+        if (!fin.activeParts.length && !reqCostItems(order).length) return '';
+        const main = fin.costSource === 'requisicion'
+          ? `<b>La utilidad de esta orden se calcula con este total.</b> Se había cotizado un costo de ${formatCOP(fin.partsQuotedCost)}${Math.abs(dif) >= 1 ? `: ${formatCOP(Math.abs(dif))} ${dif > 0 ? 'más' : 'menos'} de lo previsto` : ', igual a lo previsto'}.`
+          : `<b>Por ahora la utilidad se calcula con el costo cotizado (${formatCOP(fin.partsQuotedCost)}).</b> Cuando escribas costos aquí, se usará la requisición.`;
+        return `<div class="rcn">${main}${det.incomplete ? `<div class="w"><b>Revisa la requisición: la utilidad puede verse más alta de lo real.</b> ${escapeHTML(costGapText(det))}</div>` : ''}</div>`;
       }
 
       function renderTabRequisition(mount, order) {
@@ -4517,6 +4584,7 @@ notify pgrst, 'reload schema';</pre>
                 </table>
               </div>
 
+              <div id="reqCostNote" data-cost>${reqCostNoteHTML(order)}</div>
               <div class="p-4 sm:p-5 border-t border-[#E9ECEF]">
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Observaciones</label>
                 <textarea rows="2" data-req-field="notes" placeholder="Urgencia, especificaciones de referencia, ubicación en bodega..."
@@ -4649,6 +4717,9 @@ notify pgrst, 'reload schema';</pre>
             if (bd) bd.textContent = reqTotalsBreakdownText(t);
             if (col === 'status') { renderActiveOrderShell(); document.querySelector(`[data-req-item="${idx}"][data-req-col="status"]`)?.focus(); return; } // un ítem recibido ya no se puede pedir
             poRefresh(order);
+            const note = document.getElementById('reqCostNote');
+            if (note) note.innerHTML = reqCostNoteHTML(order);
+            updateLiveHeaderAndSidebar(order);
           });
         });
 
@@ -10111,6 +10182,12 @@ notify pgrst, 'reload schema';</pre>
         const marginBg = fin.isMarginAlert ? '#FFF1F2' : '#ECFDF5';
         const marginBorder = fin.isMarginAlert ? '#FECDD3' : '#A7F3D0';
         const inv = buildConsumedInventoryRows([order]);
+        const real = fin.costSource === 'requisicion', det = orderCostDetail(order, fin);
+        const dash = '<span style="color:#94A3B8;">—</span>';
+        const costRows = [
+          ...det.parts.map(p => ({ p, qty: p.qty, cost: p.inReq ? p.realCost : null, sale: p.rowTotalSale })),
+          ...det.extras.map(r => ({ p: { description: r.it.description || 'Gasto sin nombre', brandRef: r.it.brandRef }, extra: true, qty: r.it.qty || 1, cost: r.cost, sale: null }))
+        ];
 
         return `
           <div style="width:794px; background:#FFFFFF; color:#2B2D42; font-family:'Inter',Arial,sans-serif; box-sizing:border-box;">
@@ -10172,7 +10249,7 @@ notify pgrst, 'reload schema';</pre>
                 <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:10px 12px;">
                   <div style="font-size:9px; font-weight:700; text-transform:uppercase; color:#64748B;">Venta Repuestos (IVA inc.)</div>
                   <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:15px; color:#13294B; margin-top:2px;">${formatCOP(fin.partsTotalSale)}</div>
-                  <div style="font-size:9.5px; color:#64748B; margin-top:1px;">Costo (IVA inc.): ${formatCOP(fin.partsTotalCost)}</div>
+                  <div style="font-size:9.5px; color:#64748B; margin-top:1px;">Costo ${real ? 'real' : 'cotizado'} (IVA inc.): ${formatCOP(fin.partsTotalCost)}</div>
                 </div>
                 <div style="background:${marginBg}; border:1px solid ${marginBorder}; border-radius:10px; padding:10px 12px;">
                   <div style="font-size:9px; font-weight:800; text-transform:uppercase; color:${marginColor};">Utilidad Bruta Repuestos</div>
@@ -10246,18 +10323,20 @@ notify pgrst, 'reload schema';</pre>
                     </tr>
                   </thead>
                   <tbody>
-                    ${fin.activeParts.length === 0 ? `
+                    ${costRows.length === 0 ? `
                       <tr><td colspan="6" style="padding:8px; text-align:center; color:#94A3B8; border-bottom:1px solid #E9ECEF;">Sin repuestos implementados en esta orden.</td></tr>
-                    ` : fin.activeParts.map((p, i) => {
-                      const rowMColor = (p.rowMarginPct !== null && p.rowMarginPct < 20) ? '#EB3C7D' : '#059669';
+                    ` : costRows.map(({ p, extra, qty, cost, sale }, i) => {
+                      const profit = (sale || 0) - (cost || 0); // sin costo propio, su costo está en otra fila: así la columna suma el total
+                      const mPct = extra || cost === null ? null : sale > 0 ? (profit / sale) * 100 : (cost > 0 ? -100 : null);
+                      const note = extra ? 'Gasto de la requisición, no cotizado con este nombre' : cost === null ? 'No aparece en la requisición con este nombre' : '';
                       return `
                         <tr style="background:${i % 2 === 0 ? '#FFFFFF' : '#F8FAFC'}; border-bottom:1px solid #E9ECEF;">
-                          <td style="padding:5px; text-align:center; font-weight:700; color:#13294B;">${p.qty}</td>
-                          <td style="padding:5px 8px; font-weight:600; color:#2B2D42;">${escapeHTML(p.description || 'Repuesto')} ${p.brandRef ? `<span style="color:#64748B; font-weight:400;">(${escapeHTML(p.brandRef)})</span>` : ''}${isSubPartRow(p) ? `<div style="font-size:9px; font-weight:700; color:#1E3A68;">🔧 Subcontratado${p.subSupplier ? ` · ${escapeHTML(p.subSupplier)}` : ''}</div>` : ''}</td>
-                          <td style="padding:5px 8px; text-align:right; color:#475569;">${formatCOP(p.rowTotalCost)}</td>
-                          <td style="padding:5px 8px; text-align:right; font-weight:700; color:#13294B;">${formatCOP(p.rowTotalSale)}</td>
-                          <td style="padding:5px 8px; text-align:right; font-weight:700; color:${p.rowProfit < 0 ? '#EB3C7D' : '#059669'};">${formatCOP(p.rowProfit)}</td>
-                          <td style="padding:5px 6px; text-align:center; font-weight:800; color:${rowMColor};">${p.rowMarginPct !== null ? p.rowMarginPct.toFixed(1) + '%' : '—'}</td>
+                          <td style="padding:5px; text-align:center; font-weight:700; color:#13294B;">${escapeHTML(qty)}</td>
+                          <td style="padding:5px 8px; font-weight:600; color:#2B2D42;">${escapeHTML(p.description || 'Repuesto')} ${p.brandRef ? `<span style="color:#64748B; font-weight:400;">(${escapeHTML(p.brandRef)})</span>` : ''}${isSubPartRow(p) ? `<div style="font-size:9px; font-weight:700; color:#1E3A68;">🔧 Subcontratado${p.subSupplier ? ` · ${escapeHTML(p.subSupplier)}` : ''}</div>` : ''}${note ? `<div style="font-size:9px; font-weight:400; color:#64748B;">${note}</div>` : ''}</td>
+                          <td style="padding:5px 8px; text-align:right; color:#475569;">${cost === null ? dash : formatCOP(cost)}</td>
+                          <td style="padding:5px 8px; text-align:right; font-weight:700; color:#13294B;">${sale === null ? dash : formatCOP(sale)}</td>
+                          <td style="padding:5px 8px; text-align:right; font-weight:700; color:${profit < 0 ? '#EB3C7D' : '#059669'};">${formatCOP(profit)}</td>
+                          <td style="padding:5px 6px; text-align:center; font-weight:800; color:${mPct !== null && mPct < MIN_PARTS_MARGIN ? '#EB3C7D' : '#059669'};">${mPct !== null ? mPct.toFixed(1) + '%' : dash}</td>
                         </tr>
                       `;
                     }).join('')}
@@ -10272,6 +10351,7 @@ notify pgrst, 'reload schema';</pre>
                     </tr>
                   </tfoot>
                 </table>
+                <div style="font-size:9.5px; color:#64748B; margin-top:4px; line-height:1.45;">${real ? `Costos reales tomados de la requisición. Costo cotizado: ${formatCOP(fin.partsQuotedCost)}.` : 'Costos tomados de la cotización: la requisición no tiene costos registrados.'}${det.incomplete ? ` <b style="color:#B45309;">Requisición por revisar. ${escapeHTML(costGapText(det))}</b>` : ''}</div>
               </div>
 
               <!-- Tabla 3: Inventario Consumido (requisición): costo, IVA, origen y soporte de compra -->
@@ -10334,7 +10414,7 @@ notify pgrst, 'reload schema';</pre>
                       <strong style="color:#13294B;">${formatCOP(fin.partsTotalSale)}</strong>
                     </div>
                     <div style="display:flex; justify-content:space-between; padding:3px 0; color:#64748B;">
-                      <span>Costo Repuestos (IVA inc.):</span>
+                      <span>Costo ${real ? 'real, según requisición' : 'cotizado'} (IVA inc.):</span>
                       <strong>- ${formatCOP(fin.partsTotalCost)}</strong>
                     </div>
                     <div style="display:flex; justify-content:space-between; padding:4px 0; margin-top:2px; border-top:1px dashed #CBD5E1; font-weight:700; color:${marginColor};">
@@ -10881,6 +10961,9 @@ notify pgrst, 'reload schema';</pre>
           if (einv.complete) checks.push('Datos de facturación electrónica completos');
           else warnings.push(`Faltan datos para facturación electrónica: ${einv.missing.join(', ')}`);
           checks.push(`Utilidad bruta repuestos: ${formatCOP(fin.partsProfit)} (${fin.partsMarginPct !== null ? fin.partsMarginPct.toFixed(1) + '%' : '—'})`);
+          checks.push(fin.costSource === 'requisicion' ? 'Costos reales tomados de la requisición' : 'Costos tomados de la cotización (requisición sin costos)');
+          const costDet = orderCostDetail(order, fin);
+          if (costDet.incomplete) warnings.push(`Requisición por revisar. ${costGapText(costDet)}`);
           if (fin.isMarginAlert) {
             warnings.push(`Margen bruto de repuestos (${fin.partsMarginPct.toFixed(1)}%) está por debajo del 20%`);
           }
@@ -12389,7 +12472,7 @@ notify pgrst, 'reload schema';`;
       }
 
       function summarizeOrders(list) {
-        const acc = { count: 0, netRevenue: 0, netLabor: 0, netParts: 0, netPartsCost: 0, netSubsCost: 0, grossProfit: 0, hours: 0 };
+        const acc = { count: 0, netRevenue: 0, netLabor: 0, netParts: 0, netPartsCost: 0, netSubsCost: 0, grossProfit: 0, hours: 0, reqCount: 0 };
         list.forEach(o => {
           const m = orderMetrics(o);
           if (m.netRevenue <= 0 && m.netPartsCost <= 0) return;
@@ -12398,7 +12481,8 @@ notify pgrst, 'reload schema';`;
           acc.netLabor += m.netLabor;
           acc.netParts += m.netParts;
           acc.netPartsCost += m.netPartsCost;
-          acc.netSubsCost += m.f.activeSubs.reduce((x, r) => x + r.rowTotalCost, 0) / (1 + IVA_RATE);
+          acc.netSubsCost += m.f.subsTotalCost / (1 + IVA_RATE);
+          if (m.f.costSource === 'requisicion') acc.reqCount += 1;
           acc.grossProfit += m.grossProfit;
           acc.hours += m.hours;
         });
@@ -12542,16 +12626,19 @@ notify pgrst, 'reload schema';`;
         // Repuestos más vendidos (período, base de ingreso)
         const partMap = new Map();
         revenueOrders.forEach(o => {
-          computeOrderFinancials(o).activeParts.forEach(p => {
+          orderCostDetail(o).parts.forEach(p => {
             const desc = (p.description || '').trim();
             if (!desc) return;
             const key = desc.toLowerCase();
             const r = partMap.get(key) || { desc, qty: 0, sale: 0, cost: 0 };
-            r.qty += p.qty; r.sale += p.rowTotalSale / (1 + IVA_RATE); r.cost += p.rowTotalCost / (1 + IVA_RATE);
+            r.qty += p.qty; r.sale += p.rowTotalSale / (1 + IVA_RATE); r.cost += (p.inReq ? p.realCost : p.rowTotalCost) / (1 + IVA_RATE);
             partMap.set(key, r);
           });
         });
         const topParts = [...partMap.values()].sort((a, b) => b.sale - a.sale).slice(0, 6);
+
+        // Requisiciones que parecen incompletas: harían ver una utilidad más alta de lo real
+        const reqToReview = revenueOrders.map(o => ({ o, det: orderCostDetail(o) })).filter(x => x.det.incomplete).sort((a, b) => b.det.missingCost - a.det.missingCost);
 
         // Alertas de margen bajo
         const lowMargin = inPeriod
@@ -12585,7 +12672,7 @@ notify pgrst, 'reload schema';`;
           caja,
           costs, fixedMonthly, fixedPeriod, period, sum, operatingProfit, operatingMarginPct,
           breakevenRevenue, breakevenOrders, marginSource, avgTicket, monthly, byStatus,
-          technicians, reqByStatus, inShopValue, toBuyValue, suppliers, topParts, lowMargin,
+          technicians, reqByStatus, inShopValue, toBuyValue, suppliers, topParts, lowMargin, reqToReview,
           inProgress, pendingQ, deliveredWithoutClose, revenueOrders,
           goalProgress: computeGoalProgress(sum, period.months),
           monthAcc,
@@ -12687,6 +12774,9 @@ notify pgrst, 'reload schema';`;
             total,
             partsCost: m.netPartsCost,
             grossProfit: m.grossProfit,
+            costSource: m.f.costSource,
+            quotedCost: m.f.partsQuotedCost / div,
+            costReview: orderCostDetail(o, m.f),
             einv
           };
         });
@@ -12829,7 +12919,7 @@ notify pgrst, 'reload schema';`;
           </div>`;
         const resultBody = `
           ${resRow('Ingresos netos', formatCOP(t.netBase))}
-          ${resRow('− Costo de repuestos', formatCOP(t.partsCost))}
+          ${resRow('− Costo de repuestos e insumos', formatCOP(t.partsCost))}
           ${resRow('= Utilidad bruta', formatCOP(t.grossProfit), t.grossProfit >= 0 ? VIZ.goodText : '#B91C1C', true)}
           ${resRow('− Costos fijos (prorrateados)', formatCOP(data.fixedPeriod))}
           <div style="margin-top:8px; border-radius:8px; padding:8px 10px; background:${opGood ? '#ECFDF5' : '#FEF2F2'}; border:1px solid ${opGood ? '#A7F3D0' : '#FECACA'};">
@@ -13033,6 +13123,8 @@ notify pgrst, 'reload schema';`;
               <div class="pdf-avoid-break" style="font-size:8.5px; color:#94A3B8; line-height:1.5; border-top:1px solid #E9ECEF; padding-top:8px;">
                 Se incluyen las órdenes en estado "Entregada" cuya fecha de cierre y entrega está dentro del período. Valores en pesos colombianos;
                 los precios de la app incluyen IVA 19%, que se descuenta para calcular la base, el costo de repuestos y la utilidad.
+                El costo de cada orden sale de su requisición; si no tiene costos, de la cotización. ${data.rows.length ? costSourceText(data.rows.filter(r => r.costSource === 'requisicion').length, data.rows.filter(r => r.costSource !== 'requisicion').length) : ''}
+                ${(() => { const w = data.rows.filter(r => r.costReview.incomplete); return w.length ? `<b style="color:#B45309;">Requisiciones por revisar (la utilidad puede verse más alta de lo real): ${w.map(r => escapeHTML(r.o.orderNumber)).join(', ')}.</b>` : ''; })()}
                 Los costos fijos se prorratean por día según los valores mensuales registrados en el Panel Administrativo.
               </div>
             </div>
@@ -13048,7 +13140,7 @@ notify pgrst, 'reload schema';`;
         const r0 = (n) => Math.round(Number(n) || 0);
         const header = ['OT', 'Cotización', 'Fecha cierre', 'Fecha ingreso', 'Nombre completo', 'Cédula/NIT', 'Correo', 'Dirección', 'Teléfono',
           'Placa', 'Vehículo', 'Atendió', 'Mano de obra sin IVA', 'Repuestos sin IVA', 'Base sin IVA', 'IVA', 'Total con IVA',
-          'Costo repuestos sin IVA', 'Utilidad bruta', 'Datos facturación'];
+          'Costo repuestos sin IVA', 'Utilidad bruta', 'Datos facturación', 'Costo según', 'Costo cotizado sin IVA', 'Requisición por revisar'];
         const lines = [header.map(csvCell).join(';')];
         data.rows.forEach(r => {
           const c = r.o.client || {}, v = r.o.vehicle || {};
@@ -13057,12 +13149,13 @@ notify pgrst, 'reload schema';`;
             c.name || '', c.docId || '', c.email || '', c.address || '', c.phone || '',
             (v.plate || '').toUpperCase(), [v.brandLine, v.year].filter(Boolean).join(' '), r.o.attendedBy || '',
             r0(r.netLabor), r0(r.netParts), r0(r.netBase), r0(r.iva), r0(r.total), r0(r.partsCost), r0(r.grossProfit),
-            r.einv.complete ? 'Completos' : 'Falta: ' + r.einv.missing.join(', ')
+            r.einv.complete ? 'Completos' : 'Falta: ' + r.einv.missing.join(', '),
+            r.costSource === 'requisicion' ? 'Requisición' : 'Cotización', r0(r.quotedCost), r.costReview.incomplete ? costGapText(r.costReview) : ''
           ].map(csvCell).join(';'));
         });
         const t = data.totals;
         lines.push(['TOTAL', '', '', '', `${data.rows.length} órdenes`, '', '', '', '', '', '', '',
-          r0(t.netLabor), r0(t.netParts), r0(t.netBase), r0(t.iva), r0(t.total), r0(t.partsCost), r0(t.grossProfit), ''].map(csvCell).join(';'));
+          r0(t.netLabor), r0(t.netParts), r0(t.netBase), r0(t.iva), r0(t.total), r0(t.partsCost), r0(t.grossProfit), '', '', r0(data.rows.reduce((s, r) => s + r.quotedCost, 0)), ''].map(csvCell).join(';'));
 
         // Segunda tabla: inventario consumido por orden (origen, proveedor, NIT, factura, costo e IVA)
         const inv = buildConsumedInventoryRows(data.rows.map(r => r.o));
@@ -13329,6 +13422,11 @@ notify pgrst, 'reload schema';`;
         const cost = Math.round(s.netPartsCost), gross = net - cost, labor = Math.round(s.netLabor), fixed = Math.round(d.fixedPeriod);
         return { total, net, iva: total - net, cost, costSubs: Math.round(s.netSubsCost), gross, labor, parts: gross - labor, fixed, operating: gross - fixed };
       }
+      function costSourceText(nReq, nQuote) {
+        if (!nReq) return 'Costo según la cotización.';
+        if (!nQuote) return 'Costo real, según la requisición.';
+        return `Costo real de la requisición en ${v2Plural(nReq, 'orden', 'órdenes')}; en ${nQuote === 1 ? 'la otra' : `las otras ${nQuote}`}, el cotizado.`;
+      }
       function buildBusinessCardHTML(d) {
         const b = businessBreakdown(d);
         const pct = (v) => fmtPct((v / b.total) * 100, 0);
@@ -13345,7 +13443,7 @@ notify pgrst, 'reload schema';`;
           : `<div class="gn-r h"><span></span><span></span><span class="gn-v" style="font-size:11.5px;font-weight:400;color:inherit">Valor</span><span class="gn-p" style="font-size:11.5px">% de la venta</span></div>
             ${row('', 'Ventas totales, IVA incluido', `${v2Plural(d.sum.count, 'orden entregada', 'órdenes entregadas')}`, 0, b.total, VIZ.s1, formatCOP(b.total), pct(b.total))}
             ${row('', 'IVA de las ventas', `No es ingreso del taller. Ventas sin IVA: ${formatCOP(b.net)}`, b.net, b.total, '#8290A6', minus(b.iva), pct(b.iva))}
-            ${row('', 'Costo de repuestos e insumos', `${b.costSubs > 0 ? `Incluye ${formatCOP(b.costSubs)} de trabajos subcontratados. ` : ''}Sin IVA`, b.gross, b.net, VIZ.s2, minus(b.cost), pct(b.cost))}
+            ${row('', 'Costo de repuestos e insumos', `${b.costSubs > 0 ? `Incluye ${formatCOP(b.costSubs)} de trabajos subcontratados. ` : ''}Sin IVA. ${costSourceText(d.sum.reqCount, d.sum.count - d.sum.reqCount)}`, b.gross, b.net, VIZ.s2, minus(b.cost), pct(b.cost))}
             ${row('sum', 'Utilidad bruta', '', 0, b.gross, good, formatCOP(b.gross), pct(b.gross))}
             ${row('det', 'Mano de obra', '', 0, b.labor, VIZ.s3, formatCOP(b.labor), pct(b.labor))}
             ${row('det', 'Utilidad de los repuestos', d.sum.partsMarginPct === null ? '' : `Margen de ${fmtPct(d.sum.partsMarginPct)} sobre su venta`, b.labor, b.gross, b.parts >= 0 ? VIZ.s3 : VIZ.critical, formatCOP(b.parts), pct(b.parts))}`;
@@ -13355,7 +13453,9 @@ notify pgrst, 'reload schema';`;
           : `<div class="gn-f"><div class="t"><b>${ok ? 'La utilidad bruta cubre los costos fijos' : 'La utilidad bruta todavía no cubre los costos fijos'}</b><b class="tnum" style="color:${ok ? VIZ.goodText : '#B91C1C'}">${ok ? '▲ Ganancia' : '▼ Pérdida'} de ${formatCOP(Math.abs(b.operating))}</b></div>
             <div class="m" role="progressbar" aria-label="Costos fijos cubiertos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.max(0, Math.min(100, cover)))}"><i style="width:${Math.max(0, Math.min(100, cover)).toFixed(1)}%;background:${VIZ.s3}"></i></div>
             <p>${formatCOP(b.gross)} de utilidad bruta frente a ${formatCOP(b.fixed)} de costos fijos: ${b.gross >= 0 ? `cubre el ${fmtPct(cover, 0)}` : 'no cubre nada'}. Son ${formatCOP(d.fixedMonthly)} al mes, calculados para ${v2Plural(d.period.days, 'día', 'días')}.</p></div>`;
-        return card('Cómo va el negocio', `De lo que vendiste, cuánto queda · ${escapeHTML(d.period.label)}`, `<div id="gnCard">${flow}${foot}</div>`);
+        const rv = d.reqToReview, review = !rv.length ? '' : `<div class="gn-w"><b>${rv.length === 1 ? 'Hay 1 requisición por revisar' : `Hay ${rv.length} requisiciones por revisar`}: la utilidad puede verse más alta de lo real.</b>
+            <ul>${rv.slice(0, 6).map(({ o, det }) => `<li><button type="button" data-admin-open-order="${escapeHTML(o.id)}" data-open-tab="req"><b>${escapeHTML(o.orderNumber)}</b> · ${escapeHTML(costGapText(det))}</button></li>`).join('')}</ul>${rv.length > 6 ? `<p>Y ${rv.length - 6} más.</p>` : ''}</div>`;
+        return card('Cómo va el negocio', `De lo que vendiste, cuánto queda · ${escapeHTML(d.period.label)}`, `<div id="gnCard">${flow}${foot}${review}</div>`);
       }
 
       function renderAdminDashboard() {
@@ -13556,6 +13656,7 @@ notify pgrst, 'reload schema';`;
           <p class="text-[11px] text-slate-400 leading-relaxed pb-4">
             <b>El análisis del negocio empieza el ${formatDateES(ADMIN_ANALYSIS_START)}</b>: las órdenes cerradas o ingresadas antes de esa fecha no se cuentan en los indicadores, gráficos ni informes.
             Salvo las ventas totales del resumen y la Caja, las cifras van sin IVA (los precios de la app incluyen IVA 19%; se descuenta tanto en ventas como en costo de repuestos).
+            El costo de cada orden sale de su <b>requisición</b>; si la requisición no tiene costos, se usa el costo de la cotización.
             Los ingresos, la utilidad, los repuestos vendidos y las ventas por persona se reconocen en la <b>fecha de cierre y entrega</b> de cada orden (estado "Entregada").
             La sección <b>Caja y flujo de dinero</b> usa la fecha de cada pago o gasto registrado en la Caja (con IVA), igual que el módulo Caja; "Ventas vs. cobros" explica la diferencia con las ventas.
             Las secciones "Órdenes por estado", "Alertas" y "Proveedores" usan la fecha de ingreso de la orden. Los costos fijos usan los valores mensuales actuales para todos los meses.
@@ -13643,7 +13744,7 @@ notify pgrst, 'reload schema';`;
             state.activeOrderId = id;
             state.activeTab = isQuoteApproved(target) ? 'os' : 'quote';
             v2.quiet = true; closeAdminPanel(); v2.quiet = false;
-            v2ShowOrder();
+            v2ShowOrder(row.dataset.openTab);
           });
         });
 
@@ -14309,6 +14410,7 @@ notify pgrst, 'reload schema';`;
         const fin = computeOrderFinancials(order), st = v2Pay(order), approved = isQuoteApproved(order);
         const pct = st.total > 0 ? Math.min(100, Math.round(st.paid / st.total * 100)) : 0;
         const inv = getEInvoiceChecklist(order), rep = order.report;
+        const real = fin.costSource === 'requisicion', det = orderCostDetail(order, fin);
         const todo = [
           [inv.complete, inv.complete ? 'Datos para facturar completos' : `Para facturar falta: ${inv.missing.join(', ').toLowerCase()}`, 'quote'],
           [Boolean(order.vehicle.mileage), 'Kilometraje registrado', 'os'],
@@ -14322,8 +14424,9 @@ notify pgrst, 'reload schema';`;
             <div class="mt-2"><div class="rowline"><span>Mano de obra</span><b class="tnum">${formatCOP(fin.laborTotalSale)}</b></div><div class="rowline"><span>Repuestos</span><b class="tnum">${formatCOP(fin.partsTotalSale)}</b></div><div class="rowline"><span>IVA incluido (19%)</span><b class="tnum">${formatCOP(fin.ivaAmount)}</b></div></div>
             ${approved ? `<div class="mt-2 pt-3 border-t border-[#E1E7EF]"><div class="meter" role="img" aria-label="Pagado ${pct}%"><i style="width:${pct}%"></i></div><div class="rowline"><span>Pagado ${formatCOP(st.paid)}</span><b class="tnum" style="color:${st.pending >= 1 ? 'var(--mag-d)' : 'var(--ok)'}">${st.pending >= 1 ? `Saldo ${formatCOP(st.pending)}` : st.pending < 0 ? `A favor ${formatCOP(-st.pending)}` : 'Pagada'}</b></div>
               ${st.pending >= 1 ? '<button type="button" class="vb vb-g w-full mt-1" data-v2="step" data-step="cobrar">Registrar cobro</button>' : ''}</div>` : ''}</div>
-          <div class="vc vc-b" data-cost><div class="flex items-center justify-between gap-2"><span class="text-[13px] font-bold text-[#13294B]">Rentabilidad (solo taller)</span><span class="tag ${fin.isMarginAlert ? 'bad' : 'ok'}">${fin.partsMarginPct !== null ? `Margen ${fin.partsMarginPct.toFixed(1)}%` : 'Sin repuestos'}</span></div>
-            <div class="mt-1"><div class="rowline"><span>Costo de repuestos</span><b class="tnum">${formatCOP(fin.partsTotalCost)}</b></div><div class="rowline"><span>Utilidad en repuestos</span><b class="tnum">${formatCOP(fin.partsProfit)}</b></div><div class="rowline"><span>Utilidad bruta total</span><b class="tnum">${formatCOP(fin.grandProfit)}</b></div></div>
+          <div class="vc vc-b" data-cost><div class="flex items-center justify-between gap-2"><span class="text-[13px] font-bold text-[#13294B]">Rentabilidad (solo taller)</span><span class="tag ${fin.isMarginAlert ? 'bad' : 'ok'}">${fin.partsMarginPct !== null ? `Margen ${real ? 'real ' : ''}${fin.partsMarginPct.toFixed(1)}%` : 'Sin repuestos'}</span></div>
+            <div class="mt-1"><div class="rowline"><span>Costo ${real ? 'real (requisición)' : 'cotizado'}</span><b class="tnum">${formatCOP(fin.partsTotalCost)}</b></div>${real && Math.abs(fin.partsTotalCost - fin.partsQuotedCost) >= 1 ? `<div class="rowline" style="color:var(--mut)"><span>Se había cotizado</span><span class="tnum">${formatCOP(fin.partsQuotedCost)}</span></div>` : ''}<div class="rowline"><span>Utilidad en repuestos</span><b class="tnum">${formatCOP(fin.partsProfit)}</b></div><div class="rowline"><span>Utilidad bruta total</span><b class="tnum">${formatCOP(fin.grandProfit)}</b></div></div>
+            ${det.incomplete ? `<button type="button" class="rcw" data-v2="tab" data-t="req"><b>Revisa la requisición.</b> ${escapeHTML(costGapText(det))}</button>` : ''}
             <div class="flex gap-1.5 mt-2"><button type="button" class="vb vb-g flex-1" data-v2="costs">${v2Ic('eye')}Ocultar</button><button type="button" class="vb vb-g flex-1" data-v2="doc" data-doc="admin">Informe</button></div></div>
           <div class="vc"><div class="vc-h"><h3>Documentos</h3></div><div class="docs p-1.5">${docs.map(([id, l, on]) => `<button type="button" data-v2="doc" data-doc="${id}" ${on ? '' : 'disabled'}>${v2Ic('doc')}${l}</button>`).join('')}</div></div>
           <div class="vc"><div class="vc-h"><h3>Para cerrar sin pendientes</h3></div><ul class="todo vc-b">${todo.map(([ok, l, tab]) => `<li class="${ok ? 'ok' : ''}"><button type="button" data-v2="tab" data-t="${tab}">${escapeHTML(l)}</button></li>`).join('')}</ul></div>`;
@@ -14426,7 +14529,7 @@ notify pgrst, 'reload schema';`;
         return `<div class="space-y-4">
           <details class="vc acc" ${accOpen ? 'open' : ''} data-v2-acc="${order.id}"><summary><b class="text-[#13294B]">Cliente y vehículo</b><span class="text-[#5B6780]">${complete ? `${escapeHTML(c.name)} · ${escapeHTML(c.phone)} · ${escapeHTML(v.brandLine)}` : 'Empieza por la placa: si ya vino antes, se llena solo'}</span><span class="car">${accOpen ? 'Ocultar' : 'Editar'}</span></summary>${buildClientVehicleSectionHTML(order)}</details>
           <div id="quoteApprovalBanner">${buildQuoteApprovalBannerHTML(order, fin)}</div>
-          <div id="quoteMarginAlertBanner" data-cost class="${fin.isMarginAlert ? '' : 'hidden'} vc flex flex-wrap items-center gap-3 px-4 py-2.5 text-[13px]" style="border-color:var(--mag)"><span class="flex-1 min-w-[200px]"><b style="color:var(--mag-d)">Margen de repuestos en <span id="alertMarginPctText">${fin.partsMarginPct !== null ? fin.partsMarginPct.toFixed(1) : '0.0'}%</span>.</b> La meta mínima del taller es ${MIN_PARTS_MARGIN}%.</span><button type="button" id="btnAutoFix25Parts" class="vb vb-g">Ajustar todo al 25%</button></div>
+          <div id="quoteMarginAlertBanner" data-cost class="${fin.isMarginAlert ? '' : 'hidden'} vc flex flex-wrap items-center gap-3 px-4 py-2.5 text-[13px]" style="border-color:var(--mag)"><span class="flex-1 min-w-[200px]"><b style="color:var(--mag-d)">Margen ${fin.costSource === 'requisicion' ? 'real ' : ''}de repuestos en <span id="alertMarginPctText">${fin.partsMarginPct !== null ? fin.partsMarginPct.toFixed(1) : '0.0'}%</span>.</b> La meta mínima del taller es ${MIN_PARTS_MARGIN}%.${fin.costSource === 'requisicion' ? ' Se calcula con los costos de la requisición.' : ''}</span>${fin.costSource === 'requisicion' ? '' : '<button type="button" id="btnAutoFix25Parts" class="vb vb-g">Ajustar todo al 25%</button>'}</div>
           <div class="vc overflow-hidden"><div class="vc-h"><h2>Mano de obra</h2><div class="r"><select class="vi" style="width:auto;height:34px" data-v2-quick-labor aria-label="Agregar servicio frecuente"><option value="">Agregar servicio frecuente</option>${LABOR_CATALOG.map((x, i) => `<option value="${i}">${escapeHTML(x.label)} · ${formatCOP(x.suggestedSale)}</option>`).join('')}</select><button type="button" class="vb vb-g" data-v2="add-row" data-kind="labor">${v2Ic('plus')}Otro trabajo</button></div></div>
             <div class="overflow-x-auto"><table class="qt ql" style="min-width:560px"><colgroup><col><col style="width:76px"><col style="width:128px"><col style="width:112px"><col style="width:44px"></colgroup><thead><tr><th>Trabajo</th><th class="n">Horas</th><th class="n">Precio con IVA</th><th class="n">Sin IVA</th><th></th></tr></thead><tbody>
               ${fin.laborRows.map((row, idx) => v2RowVisible(order, idx, row.isActive, 'labor') ? `<tr><td><input type="text" data-labor-idx="${idx}" data-labor-field="description" value="${escapeHTML(row.description)}" placeholder="Describe el trabajo" aria-label="Trabajo" /></td><td><input class="n" type="number" min="0" step="0.5" data-labor-idx="${idx}" data-labor-field="hours" value="${row.hours || ''}" aria-label="Horas" /></td><td><input class="n tnum" type="text" inputmode="numeric" autocomplete="off" data-money data-labor-idx="${idx}" data-labor-field="salePrice" value="${moneyInputValue(row.salePrice)}" placeholder="0" aria-label="Precio" /></td><td class="v tnum" style="color:var(--mut);font-weight:500" data-labor-base="${idx}">${formatCOP(row.saleBeforeIva)}</td><td><button type="button" class="x" data-clear-labor="${idx}" title="Quitar" aria-label="Quitar fila">✕</button></td></tr>` : '').join('')}</tbody></table></div></div>
