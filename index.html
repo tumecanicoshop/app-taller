@@ -408,7 +408,34 @@
     .rcn { padding: 12px 20px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; color: var(--mut); } .rcn b { color: var(--navy); }
     .rcn .w, .rcw { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--warn-s); color: var(--warn); font-size: 12.5px; line-height: 1.45; } .rcn .w b, .rcw b { color: inherit; }
     .gn-w { margin-top: 12px; padding: 12px 16px; border-radius: 12px; background: var(--warn-s); color: var(--warn); font-size: 13px; line-height: 1.5; } .gn-w ul { margin-top: 6px; } .gn-w li button { text-align: left; padding: 4px 0; } .gn-w li button:hover { text-decoration: underline; }
-    @media print { #poModal, #v2Nav, #v2Main, #v2Bot, #v2More, #v2Demo, #v2Pal, #invPanel, #cajaPanel, #adminPanel { display: none !important; } }
+    /* Ventas de mostrador */
+    #msModal { position: fixed; inset: 0; z-index: 50; background: rgba(12,27,51,.6); display: flex; align-items: center; justify-content: center; padding: 14px; }
+    #msModal .box { width: 100%; max-width: 640px; max-height: 94vh; max-height: 94dvh; display: flex; flex-direction: column; background: #fff; border-radius: 14px; box-shadow: 0 24px 64px rgba(12,27,51,.35); overflow: hidden; }
+    #msModal .bd { flex: 1; overflow-y: auto; } #msModal .vt :is(th,td):first-child { padding-left: 16px; } #msModal .vt :is(th,td):last-child { padding-right: 16px; } #msModal .sec { padding: 12px 16px; border-top: 1px solid var(--line); }
+    .ms-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; } .ms-grid > * { min-width: 0; }
+    .ms-l { display: grid; grid-template-columns: minmax(0,1fr) 116px 118px 104px 30px; gap: 4px 12px; align-items: start; padding: 11px 16px; border-top: 1px solid #EEF2F6; }
+    .ms-l.h { padding-block: 8px; font-size: 12px; font-weight: 600; color: var(--mut); border-top: 1px solid var(--line); }
+    .ms-l .nm b { display: block; font-size: 13.5px; font-weight: 600; color: var(--navy); line-height: 1.35; } .ms-l .nm small { font-size: 12px; color: var(--mut); }
+    .ms-l .tt { padding-top: 8px; text-align: right; font-weight: 700; font-size: 13.5px; color: var(--navy); white-space: nowrap; }
+    .ms-l .is { grid-column: 1 / -1; font-size: 12.5px; font-weight: 600; color: var(--bad); } .ms-l .is:empty { display: none; } .ms-l .is.w { color: var(--warn); font-weight: 500; }
+    .ms-l .ex { grid-column: 1 / -1; display: grid; grid-template-columns: 130px repeat(2, minmax(0,1fr)); gap: 8px 12px; margin-top: 4px; } .ms-l .ex small { display: block; font-size: 12px; color: var(--mut); margin-bottom: 2px; }
+    .ms-l .x { width: 30px; height: 36px; border-radius: 8px; color: #8A97AB; } .ms-l .x:hover { color: var(--bad); background: var(--bad-s); }
+    .ms-q { display: grid; grid-template-columns: 34px 1fr 34px; border: 1px solid #CFD8E3; border-radius: 9px; overflow: hidden; background: #fff; } .ms-q button { height: 34px; font-size: 17px; font-weight: 600; color: var(--navy); } .ms-q button:hover { background: var(--bg); }
+    .ms-q input { width: 100%; height: 34px; text-align: center; font-size: 13.5px; font-weight: 600; border-inline: 1px solid #E1E7EF; } .ms-q input:focus { outline: 2px solid var(--mag); outline-offset: -2px; }
+    .ms-f { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; } .ms-f .w { grid-column: 1 / -1; }
+    .ms-pay { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+    .ms-pay button { min-height: 42px; padding: 6px 8px; border: 1px solid #CFD8E3; border-radius: 10px; background: #fff; font-size: 13px; font-weight: 600; color: var(--navy); line-height: 1.2; } .ms-pay button:hover { border-color: var(--navy); } .ms-pay button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+    .ms-sec { padding: 14px 16px; border-top: 1px solid var(--line); } .ms-sec > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--navy); }
+    .ms-tot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 14px 16px; border-top: 1px solid var(--line); background: #FFF7FA; border-radius: 0 0 12px 12px; } .ms-tot .n { flex: 1; min-width: 150px; font-size: 12.5px; color: var(--mut); } .ms-tot .n b { display: block; font: 800 24px/1.2 var(--disp); color: var(--navy); }
+    .ms-r { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px; width: 100%; padding: 10px 16px; text-align: left; border-top: 1px solid #EEF2F6; font-size: 13px; } .ms-r:hover { background: #F8FAFC; } .ms-r b { font-weight: 600; color: var(--navy); } .ms-r small { font-size: 12px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ms-r > :nth-child(even) { text-align: right; } .ms-r.off b { text-decoration: line-through; color: var(--mut); }
+    .ms-k { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); border-top: 1px solid var(--line); } .ms-k div { padding: 10px 16px; font-size: 12px; color: var(--mut); } .ms-k b { display: block; font: 700 15px/1.3 var(--disp); color: var(--navy); }
+    @media (max-width: 639px) {
+      .ms-l .ex { grid-template-columns: 1fr 1fr; }
+      .ms-l { grid-template-columns: 116px minmax(0,1fr) auto; } .ms-l.h { display: none; } .ms-l .nm { grid-column: 1 / 3; } .ms-l .x { grid-area: 1 / 3; justify-self: end; margin: -6px -6px 0 0; } .ms-pay { grid-template-columns: 1fr 1fr; } .ms-tot .vb { width: 100%; }
+      #msModal { padding: 0; align-items: flex-end; } #msModal .box { border-radius: 14px 14px 0 0; } .ms-k div { padding-inline: 10px; } .ms-k b { font-size: 13.5px; }
+    }
+    @media (min-width: 1180px) { .ms-grid { grid-template-columns: minmax(0,1fr) 400px; } }
+    @media print { #msModal, #poModal, #v2Nav, #v2Main, #v2Bot, #v2More, #v2Demo, #v2Pal, #invPanel, #cajaPanel, #adminPanel { display: none !important; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
   </style>
 </head>
@@ -420,6 +447,7 @@
     <button id="btnNewOrderTop" type="button" class="vb vb-p vb-l vn-new"><svg data-ic="plus"></svg>Nueva cotización</button>
     <button type="button" class="vn" data-v2-nav="hoy"><svg data-ic="sun"></svg>Hoy</button>
     <button type="button" class="vn" data-v2-nav="ordenes"><svg data-ic="board"></svg>Órdenes</button>
+    <button type="button" class="vn" data-v2-nav="mostrador"><svg data-ic="bag"></svg>Mostrador</button>
     <button type="button" class="vn" data-v2-nav="clientes"><svg data-ic="users"></svg>Clientes</button>
     <div class="vn-sep"></div>
     <button id="btnOpenInventory" type="button" class="vn" data-v2-nav="inventario"><svg data-ic="box"></svg>Inventario
@@ -456,6 +484,7 @@
       <section id="v2Ordenes" data-v2-view="ordenes" hidden></section>
       <section data-v2-view="orden" hidden><div id="activeOrderShell"></div></section>
       <section id="v2Clientes" data-v2-view="clientes" hidden></section>
+      <section id="v2Mostrador" data-v2-view="mostrador" hidden></section>
     </main>
   </div>
 
@@ -468,6 +497,7 @@
     <button type="button" data-v2="mas"><svg data-ic="dots"></svg>Más</button>
   </nav>
   <div id="v2More" hidden>
+    <button type="button" data-v2-nav="mostrador"><svg data-ic="bag"></svg>Mostrador</button>
     <button type="button" data-v2-nav="clientes"><svg data-ic="users"></svg>Clientes</button>
     <button type="button" data-v2-nav="inventario"><svg data-ic="box"></svg>Inventario</button>
     <button type="button" data-v2-nav="proveedores"><svg data-ic="truck"></svg>Proveedores</button>
@@ -1391,7 +1421,7 @@ notify pgrst, 'reload schema';</pre>
         const colspan = showOrder ? 4 : 3;
         const body = inv.rows.length ? inv.rows.map((r, i) => `
           <tr style="background:${i % 2 ? '#FAFBFC' : '#FFFFFF'};">
-            ${showOrder ? `<td style="${td} font-weight:700; color:#13294B; white-space:nowrap;">${escapeHTML(r.o.orderNumber)}<div style="color:#64748B; font-weight:400; font-size:${fontSize - 1.5}px;">${escapeHTML((r.o.vehicle?.plate || 'SIN PLACA').toUpperCase())}</div></td>` : ''}
+            ${showOrder ? `<td style="${td} font-weight:700; color:#13294B; white-space:nowrap;">${escapeHTML(r.o.orderNumber)}<div style="color:#64748B; font-weight:400; font-size:${fontSize - 1.5}px;">${escapeHTML(salePlateText(r.o))}</div></td>` : ''}
             <td style="${td} font-weight:600; color:#2B2D42;">${escapeHTML(r.it.description || 'Artículo')}${r.it.brandRef ? `<div style="color:#64748B; font-weight:400; font-size:${fontSize - 1.5}px;">${escapeHTML(r.it.brandRef)}</div>` : ''}</td>
             <td style="${td} text-align:center; font-weight:700;">${escapeHTML(String(r.it.qty ?? ''))}</td>
             <td style="${td} font-size:${fontSize - 1}px; line-height:1.35;">${originHTML(r)}</td>
@@ -1437,6 +1467,8 @@ notify pgrst, 'reload schema';</pre>
       // Datos que necesita el contador para la factura electrónica
       function getEInvoiceChecklist(order) {
         const c = order.client || {};
+        // Venta de mostrador sin identificar al comprador
+        if (isSale(order) && !String(c.name || '').trim() && !String(c.docId || '').trim()) return { missing: [], complete: true, final: true };
         const checks = [
           ['Nombre completo', c.name],
           ['Cédula o NIT', c.docId],
@@ -1883,8 +1915,20 @@ notify pgrst, 'reload schema';</pre>
             }
           }
         };
+        if (isSale(merged)) { // una venta no tiene mano de obra ni el límite de filas de la cotización
+          merged.quote.labor = [];
+          merged.quote.parts = (raw?.quote?.parts || []).map(p => ({ ...createEmptyPartRow(0), ...p }));
+        }
         return merged;
       }
+
+      /* ---------- Ventas de mostrador ----------
+         Se guardan junto a las órdenes (misma tabla en la nube y mismo respaldo) con kind = 'mostrador' y número VM.
+         Así descuentan bodega, suman en Caja y entran en los informes con las mismas cuentas; lo que es del taller usa svcOrders(). */
+      function isSale(o) { return o?.kind === 'mostrador'; }
+      function isVoidSale(o) { return isSale(o) && Boolean(o.voidedAt); }
+      function svcOrders() { return (state.orders || []).filter(o => !isSale(o)); }
+      function firstOrderId() { return svcOrders()[0]?.id || null; }
 
       /* =========================================================================
          4. MOTOR FINANCIERO (IVA INCLUIDO EN ENTRADA Y MARGEN BRUTO REPUESTOS)
@@ -1901,6 +1945,10 @@ notify pgrst, 'reload schema';</pre>
       }
       // Compara la cotización con la requisición: costo real de cada repuesto, gastos que no se cotizaron y lo que parece faltar
       function orderCostDetail(order, fin = computeOrderFinancials(order)) {
+        if (isSale(order)) {
+          const unpriced = fin.activeParts.filter(p => p.rowTotalCost <= 0);
+          return { parts: fin.activeParts.map(p => ({ ...p, realCost: p.rowTotalCost, inReq: true })), extras: [], missing: [], unpriced, missingCost: 0, incomplete: unpriced.length > 0, sale: true };
+        }
         if (fin.costSource !== 'requisicion') {
           return { parts: fin.activeParts.map(p => ({ ...p, realCost: p.rowTotalCost, inReq: true })), extras: [], missing: [], unpriced: [], missingCost: 0, incomplete: false };
         }
@@ -1934,7 +1982,7 @@ notify pgrst, 'reload schema';</pre>
       }
       function costGapText(det) {
         const names = (list) => list.slice(0, 3).map(x => String(x.description || 'sin nombre').trim()).join(', ') + (list.length > 3 ? ` y ${list.length - 3} más` : '');
-        return [det.missing.length ? `No aparece en la requisición: ${names(det.missing)} (cotizado en ${formatCOP(det.missingCost)}).` : '', det.unpriced.length ? `Sin costo en la requisición: ${names(det.unpriced)}.` : ''].filter(Boolean).join(' ');
+        return [det.missing.length ? `No aparece en la requisición: ${names(det.missing)} (cotizado en ${formatCOP(det.missingCost)}).` : '', det.unpriced.length ? `${det.sale ? 'Venta sin costo registrado' : 'Sin costo en la requisición'}: ${names(det.unpriced)}.` : ''].filter(Boolean).join(' ');
       }
 
       function computeOrderFinancials(order) {
@@ -2055,7 +2103,7 @@ notify pgrst, 'reload schema';</pre>
               state.orders = parsed.orders.map(normalizeLoadedOrder);
               state.activeOrderId = parsed.activeOrderId && state.orders.some(o => o.id === parsed.activeOrderId)
                 ? parsed.activeOrderId
-                : state.orders[0].id;
+                : firstOrderId();
               return;
             }
           }
@@ -2780,13 +2828,14 @@ notify pgrst, 'reload schema';</pre>
 
           // Cotizaciones pendientes primero, luego las OT (ambas de la más reciente a la más antigua)
           merged.sort((a, b) =>
+            (Number(isSale(a)) - Number(isSale(b))) ||
             (Number(isOTNumber(a.orderNumber)) - Number(isOTNumber(b.orderNumber))) ||
             String(b.orderNumber || '').localeCompare(String(a.orderNumber || ''), 'es', { numeric: true })
           );
 
           state.orders = merged;
           if (!state.orders.some(o => o.id === state.activeOrderId)) {
-            state.activeOrderId = state.orders[0]?.id || null;
+            state.activeOrderId = firstOrderId();
           }
           persistLocal();
           renderAll();
@@ -3314,7 +3363,7 @@ notify pgrst, 'reload schema';</pre>
       }
 
       function getActiveOrder() {
-        return state.orders.find(o => o.id === state.activeOrderId) || null;
+        return state.orders.find(o => o.id === state.activeOrderId && !isSale(o)) || null;
       }
 
       /* =========================================================================
@@ -3583,7 +3632,7 @@ notify pgrst, 'reload schema';</pre>
       }
 
       function getHistoricalOrdersSorted(currentOrderId) {
-        return state.orders
+        return svcOrders()
           .map((ord, idx) => ({ ord, idx }))
           .filter(({ ord }) => ord.id !== currentOrderId)
           .sort((a, b) => {
@@ -5460,7 +5509,7 @@ notify pgrst, 'reload schema';</pre>
         inicial: { label: 'Saldo inicial', short: 'Saldo inicial', sign: 1, tone: 'navy' },
         entrada_compra: { label: 'Entrada por compra (inventario propio)', short: 'Compra', sign: 1, manual: true, tone: 'green' },
         entrada_consig: { label: 'Ingreso en consignación', short: 'Ingreso consig.', sign: 1, manual: true, tone: 'green' },
-        salida_venta: { label: 'Venta de mostrador (sin OT)', short: 'Venta mostrador', sign: -1, manual: true, owed: true, sale: true, tone: 'pink' },
+        salida_venta: { label: 'Venta de mostrador', short: 'Venta mostrador', sign: -1, owed: true, sale: true, tone: 'pink' },
         salida_interna: { label: 'Consumo interno del taller', short: 'Consumo interno', sign: -1, manual: true, owed: true, tone: 'amber' },
         devolucion: { label: 'Devolución al proveedor', short: 'Devolución', sign: -1, manual: true, tone: 'slate' },
         baja: { label: 'Baja por pérdida o daño', short: 'Baja', sign: -1, manual: true, owed: true, tone: 'red' },
@@ -5687,7 +5736,7 @@ notify pgrst, 'reload schema';</pre>
       function invOrderConsumptions() {
         const out = [];
         (state.orders || []).forEach(o => {
-          if (o._isSample) return;
+          if (o._isSample || isVoidSale(o)) return;
           const req = o.requisition || {};
           (req.items || []).forEach(it => {
             const code = invNormCode(it.invCode);
@@ -5695,10 +5744,10 @@ notify pgrst, 'reload schema';</pre>
             const qty = Math.max(0, parseNum(it.qty));
             if (!qty) return;
             out.push({
-              id: `ot_${o.id}_${it.id}`, code, type: 'consumo_ot', qty,
+              id: `ot_${o.id}_${it.id}`, code, type: isSale(o) ? 'salida_venta' : 'consumo_ot', qty,
               date: isValidISO(req.date) ? req.date : (isValidISO(o.dateIn) ? o.dateIn : todayISO()),
               unitCost: Math.round(Math.max(0, parseNum(it.cost)) / qty),
-              doc: o.orderNumber || '', note: (o.vehicle?.plate || '').toUpperCase(),
+              doc: o.orderNumber || '', note: isSale(o) ? (o.client?.name || '') : (o.vehicle?.plate || '').toUpperCase(),
               orderId: o.id, derived: true, createdAt: ''
             });
           });
@@ -5890,7 +5939,7 @@ notify pgrst, 'reload schema';</pre>
         return scored.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name, 'es')).slice(0, limit);
       }
       // Lista flotante bajo el campo; se pinta en <body> para que la tabla con scroll no la recorte
-      function invAttachQuotePicker(input, onPick) {
+      function invAttachQuotePicker(input, onPick, { sale = false } = {}) {
         let box = null, results = [], active = -1;
         const close = () => {
           if (box) { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); }
@@ -5925,7 +5974,7 @@ notify pgrst, 'reload schema';</pre>
             window.addEventListener('resize', place);
           }
           box.innerHTML = `
-            <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400 bg-[#F4F6F9] border-b border-slate-100">📦 En bodega · costo IVA incluido</div>
+            <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400 bg-[#F4F6F9] border-b border-slate-100">📦 ${sale ? 'Precio de venta con IVA' : 'En bodega · costo IVA incluido'}</div>
             ${results.map((r, k) => {
               const i = r.item;
               const price = invQuotePriceOf(i);
@@ -5942,7 +5991,8 @@ notify pgrst, 'reload schema';</pre>
                       <b class="${stockCls}">${r.stock <= 0 ? 'agotado' : `stock ${invFmtQty(r.stock)}`}</b>
                     </div>
                   </div>
-                  ${r.stock <= 0 ? `
+                  ${sale ? `
+                  <div class="text-right text-xs font-bold ${r.stock <= 0 ? 'text-slate-400' : 'text-[#13294B]'}">${price > 0 ? formatCOP(price) : 'Sin precio'}</div>` : r.stock <= 0 ? `
                   <div class="shrink-0 text-right">
                     <div class="text-[11px] font-bold text-[#dc3c3d]">Se cotiza como compra</div>
                     <div class="text-[10.5px] text-slate-400">último costo bodega ${formatCOP(i.cost)}</div>
@@ -5966,6 +6016,7 @@ notify pgrst, 'reload schema';</pre>
         const pick = (k) => {
           const r = results[k];
           if (!r) return;
+          if (sale && r.stock <= 0) { showToast(`${r.item.name}: agotado en bodega. Si lo consigues por fuera, agrégalo como artículo que no está en inventario.`, 'warning'); return; }
           close();
           onPick(r.item);
         };
@@ -6192,6 +6243,7 @@ notify pgrst, 'reload schema';</pre>
       function invOpenOrder(orderId) {
         const o = state.orders.find(x => x.id === orderId);
         if (!o) { showToast('Esa orden ya no existe.', 'warning'); return; }
+        if (isSale(o)) { msShowSale(o.id); return; }
         state.activeOrderId = o.id;
         state.activeTab = 'req';
         invUI.returnFocus = null;
@@ -6986,7 +7038,7 @@ notify pgrst, 'reload schema';</pre>
           <form id="invMoveForm" class="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm p-4 space-y-3" novalidate>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-display font-bold text-sm text-[#13294B]">Registrar movimiento</h3>
-              <span class="text-[11px] text-slate-500">Las salidas por OT no se registran aquí: se descuentan solas al vincular el artículo en la requisición.</span>
+              <span class="text-[11px] text-slate-500">Las salidas por OT y las ventas a clientes no se registran aquí: se descuentan solas desde la requisición y desde Mostrador.</span>
             </div>
             <div class="grid grid-cols-2 lg:grid-cols-12 gap-3">
               <label class="block col-span-2 lg:col-span-4"><span class="${INV_LABEL}">Artículo *</span>
@@ -7002,7 +7054,7 @@ notify pgrst, 'reload schema';</pre>
               <label class="block col-span-2 lg:col-span-3"><span class="${INV_LABEL}">Documento / soporte</span>
                 <input name="doc" value="${escapeHTML(d.doc)}" placeholder="Factura, remisión, recibo…" autocomplete="off" class="${INV_INPUT}" /></label>
               <label class="block col-span-2 lg:col-span-5"><span class="${INV_LABEL}">Observación / tercero</span>
-                <input name="note" value="${escapeHTML(d.note)}" placeholder="Cliente de mostrador, motivo de la baja…" autocomplete="off" class="${INV_INPUT}" /></label>
+                <input name="note" value="${escapeHTML(d.note)}" placeholder="Quién lo pidió, motivo de la baja…" autocomplete="off" class="${INV_INPUT}" /></label>
               <div class="col-span-2 lg:col-span-2 flex items-end"><button type="submit" class="${INV_BTN_PRIMARY} w-full !py-2.5">Registrar</button></div>
             </div>
             <div id="invMoveItemInfo" class="text-xs text-slate-600">${invMoveItemInfoHTML(draftItem, snap)}</div>
@@ -7917,7 +7969,7 @@ notify pgrst, 'reload schema';</pre>
         const dismissed = new Set(cajaConfig().dismissed);
         const pays = cajaPaymentsByOrder();
         return (state.orders || [])
-          .filter(o => !o._isSample && isQuoteApproved(o))
+          .filter(o => !o._isSample && !isVoidSale(o) && isQuoteApproved(o))
           .map(o => cajaOrderStatus(o, pays))
           .filter(r => r.list.length || (!dismissed.has('ot:' + r.o.id) && (!r.delivered || r.date >= start)));
       }
@@ -7935,7 +7987,7 @@ notify pgrst, 'reload schema';</pre>
         const out = [];
         // 1) Compras directas en las requisiciones de las OT (agrupadas por proveedor y factura)
         (state.orders || []).forEach(o => {
-          if (o._isSample) return;
+          if (o._isSample || isVoidSale(o)) return;
           const req = o.requisition || {};
           const date = isValidISO(req.date) ? req.date : (isValidISO(o.dateIn) ? o.dateIn : todayISO());
           if (date < start) return;
@@ -7974,7 +8026,7 @@ notify pgrst, 'reload schema';</pre>
           .filter(g => g.pending >= 1 && !dismissed.has(g.key))
           .sort((a, b) => a.date.localeCompare(b.date));
       }
-      const CAJA_PAYABLE_KIND = { req: 'Compra para OT', liq: 'Consignación', inv: 'Compra inventario' };
+      const CAJA_PAYABLE_KIND = { req: 'Compra directa', liq: 'Consignación', inv: 'Compra inventario' };
 
       /* ---------- Deudas: tarjeta, proveedores a crédito y socios ---------- */
       function cajaDebts(b = cajaBalances()) {
@@ -8029,7 +8081,7 @@ notify pgrst, 'reload schema';</pre>
         const inBy = Object.fromEntries(Object.keys(CAJA_IN_METHODS).map(k => [k, 0]));
         const outBy = Object.fromEntries(Object.keys(CAJA_OUT_METHODS).map(k => [k, 0]));
         const cat = {};
-        let debtPaid = 0, fees = 0, cashDiff = 0, inOT = 0, inOther = 0;
+        let debtPaid = 0, fees = 0, cashDiff = 0, inOT = 0, inMS = 0, inOther = 0;
         cajaActiveMoves().forEach(m => {
           cajaEffects(m).forEach(e => {
             const a = acc[e.k];
@@ -8041,7 +8093,7 @@ notify pgrst, 'reload schema';</pre>
           if (m.date < from || m.date > to) return;
           if (m.type === 'ingreso') {
             if (inBy[m.method] !== undefined) inBy[m.method] += m.amount;
-            if (m.orderId) inOT += m.amount; else inOther += m.amount;
+            if (m.orderId && /^VM-/i.test(m.orderLabel)) inMS += m.amount; else if (m.orderId) inOT += m.amount; else inOther += m.amount;
           } else if (m.type === 'egreso') {
             if (outBy[m.method] !== undefined) outBy[m.method] += m.amount;
             const c = CAJA_CATEGORIES[m.category] ? m.category : 'otros';
@@ -8055,8 +8107,9 @@ notify pgrst, 'reload schema';</pre>
         const totalOut = Object.values(outBy).reduce((s, v) => s + v, 0);
         // Salida real de dinero: pagos en efectivo o transferencia + abonos a deudas + comisiones
         const cashOut = outBy.efectivo + outBy.transferencia + debtPaid + fees;
-        return { acc, inBy, outBy, cat, debtPaid, fees, cashDiff, inOT, inOther, totalIn, totalOut, cashOut };
+        return { acc, inBy, outBy, cat, debtPaid, fees, cashDiff, inOT, inMS, inOther, totalIn, totalOut, cashOut };
       }
+      function cajaInText(s, others = 'otros') { return `${formatCOP(s.inOT)} de OT${s.inMS ? ` · ${formatCOP(s.inMS)} de mostrador` : ''} · ${formatCOP(s.inOther)} ${others}`; }
 
       /* ---------- Ventas (OT entregadas) frente a lo cobrado en la caja ----------
          Son dos cifras distintas y ambas correctas:
@@ -8113,19 +8166,19 @@ notify pgrst, 'reload schema';</pre>
         const net = r.billed / (1 + IVA_RATE);
         return `
           <div class="text-sm">
-            ${line('', 'Ventas: OT entregadas en el período (IVA inc.)', r.billed, { always: true, hint: `${r.sold.length} OT · ${formatCOP(net)} sin IVA + ${formatCOP(r.billed - net)} de IVA` })}
-            ${line('−', r.pending >= 0 ? 'Pendiente por cobrar hoy de esas OT' : 'Pagado de más en esas OT', r.pending, { hint: r.unpaid.length ? `${r.unpaid.length} OT con saldo: ${r.unpaid.slice(0, 4).map(x => escapeHTML(x.o.orderNumber)).join(', ')}${r.unpaid.length > 4 ? '…' : ''}` : '' })}
-            ${line('−', 'Cobrado antes del período (anticipos de esas OT)', r.paidBefore)}
+            ${line('', 'Ventas del período (IVA inc.)', r.billed, { always: true, hint: `${salesCountText(r.sold)} · ${formatCOP(net)} sin IVA + ${formatCOP(r.billed - net)} de IVA` })}
+            ${line('−', r.pending >= 0 ? 'Pendiente por cobrar hoy de esas ventas' : 'Pagado de más en esas ventas', r.pending, { hint: r.unpaid.length ? `${r.unpaid.length} con saldo: ${r.unpaid.slice(0, 4).map(x => escapeHTML(x.o.orderNumber)).join(', ')}${r.unpaid.length > 4 ? '…' : ''}` : '' })}
+            ${line('−', 'Cobrado antes del período (anticipos de esas ventas)', r.paidBefore)}
             ${line('−', 'Cobrado después del período', r.paidAfter)}
-            ${line('=', 'Cobrado en el período de esas OT', r.paidIn, { always: true, total: true })}
+            ${line('=', 'Cobrado en el período de esas ventas', r.paidIn, { always: true, total: true })}
             ${line('+', 'Anticipos y abonos de OT aún no entregadas', r.other.advance)}
-            ${line('+', 'Saldos de OT entregadas antes del período', r.other.earlier)}
-            ${line('+', 'Cobros de OT entregadas después del período', r.other.later)}
+            ${line('+', 'Saldos de ventas de antes del período', r.other.earlier)}
+            ${line('+', 'Cobros de ventas de después del período', r.other.later)}
             ${line('+', 'Cobros de OT que ya no existen en la app', r.other.missing)}
             ${line('+', 'Otros ingresos (sin OT)', r.s.inOther)}
             ${line('=', 'Cobrado en el período: entró a caja, banco y link', r.collected, { always: true, total: true })}
           </div>
-          <p class="text-[11px] text-slate-400 mt-2">Las ventas se cuentan cuando la OT se entrega; el cobro, cuando entra el dinero. Por eso las dos cifras no tienen por qué ser iguales: esta tabla muestra la diferencia.</p>`;
+          <p class="text-[11px] text-slate-400 mt-2">Las ventas se cuentan cuando se entrega la OT o el artículo de mostrador; el cobro, cuando entra el dinero. Por eso las dos cifras no tienen por qué ser iguales: esta tabla muestra la diferencia.</p>`;
       }
 
       /* ---------- Sincronización con Supabase ---------- */
@@ -8342,6 +8395,7 @@ notify pgrst, 'reload schema';</pre>
       function cajaOpenOrder(orderId) {
         const o = state.orders.find(x => x.id === orderId);
         if (!o) { showToast('Esa orden ya no existe.', 'warning'); return; }
+        if (isSale(o)) { msShowSale(o.id); return; }
         state.activeOrderId = o.id;
         state.activeTab = isQuoteApproved(o) ? 'os' : 'quote';
         cajaUI.returnFocus = null;
@@ -8547,7 +8601,7 @@ notify pgrst, 'reload schema';</pre>
         const pays = cajaPaymentsByOrder();
         // La orden ya elegida (p. ej. desde "+ Registrar pago" de la OT) aparece siempre, sea cual sea su estado
         return (state.orders || [])
-          .filter(o => !skip.has(o.id) && (!o._isSample || o.id === selectedId))
+          .filter(o => !skip.has(o.id) && !isVoidSale(o) && (!o._isSample || o.id === selectedId))
           .map(o => cajaOrderStatus(o, pays))
           .sort((a, b) => String(b.o.orderNumber).localeCompare(String(a.o.orderNumber), 'es', { numeric: true }));
       }
@@ -8571,7 +8625,7 @@ notify pgrst, 'reload schema';</pre>
         const alerts = [];
         if (cash < 0) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-red-50 border-red-200 text-red-800">⚠️ La caja en efectivo da <b>${formatCOP(cash)}</b>: falta registrar un ingreso o el saldo inicial. Haz un arqueo para cuadrarla.</div>`);
         if (bank < 0) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-amber-50 border-amber-200 text-amber-900">⚠️ El banco da <b>${formatCOP(bank)}</b>: registra el saldo inicial del banco en ⚙️ Configuración.</div>`);
-        if (deliveredPending.length) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-[#FDE8F2] border-pink-200 text-[#9D174D]">💸 <b>${deliveredPending.length}</b> OT entregada(s) con saldo por cobrar: <b>${formatCOP(deliveredPending.reduce((x, r) => x + r.pending, 0))}</b>. <button type="button" data-caja-act="tab" data-tab="cobrar" class="underline font-semibold">Ver cartera</button></div>`);
+        if (deliveredPending.length) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-[#FDE8F2] border-pink-200 text-[#9D174D]">💸 <b>${deliveredPending.length}</b> cuenta(s) de clientes ya entregadas con saldo por cobrar: <b>${formatCOP(deliveredPending.reduce((x, r) => x + r.pending, 0))}</b>. <button type="button" data-caja-act="tab" data-tab="cobrar" class="underline font-semibold">Ver cartera</button></div>`);
         if (overdue.length) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-red-50 border-red-200 text-red-800">⏰ <b>${overdue.length}</b> factura(s) a crédito de proveedor vencida(s) por <b>${formatCOP(overdue.reduce((x, o) => x + o.pending, 0))}</b>. <button type="button" data-caja-act="tab" data-tab="pagar" class="underline font-semibold">Ver deudas</button></div>`);
         if (payables.length) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-amber-50 border-amber-200 text-amber-900">🧾 <b>${payables.length}</b> compra(s) registrada(s) en OT o inventario sin pago asociado (<b>${formatCOP(payables.reduce((x, p) => x + p.pending, 0))}</b>). <button type="button" data-caja-act="tab" data-tab="pagar" class="underline font-semibold">Registrar cómo se pagaron</button></div>`);
         if (link >= 1) alerts.push(`<div class="rounded-xl px-3 py-2 text-xs border bg-sky-50 border-sky-200 text-sky-900">💳 Hay <b>${formatCOP(link)}</b> cobrados con link de pagos que la pasarela aún no abona al banco. Cuando llegue el abono, regístralo como traslado. <button type="button" data-caja-act="preset" data-preset="link" class="underline font-semibold">Registrar abono</button></div>`);
@@ -8599,7 +8653,7 @@ notify pgrst, 'reload schema';</pre>
             ${invTile('Disponible total', formatCOP(cash + bank + link), 'caja + banco + link', 'text-[#006c10]')}
           </div>
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            ${invTile('📥 Por cobrar a clientes', formatCOP(totalRec), `${pendingRec.length} OT con saldo · ${deliveredPending.length} ya entregada(s)`, totalRec ? 'text-[#EB3C7D]' : 'text-slate-400')}
+            ${invTile('📥 Por cobrar a clientes', formatCOP(totalRec), `${pendingRec.length} con saldo · ${deliveredPending.length} ya entregada(s)`, totalRec ? 'text-[#EB3C7D]' : 'text-slate-400')}
             ${invTile('💳 Deuda tarjeta de crédito', formatCOP(debts.tarjeta), 'compras con tarjeta − pagos a la tarjeta', debts.tarjeta >= 1 ? 'text-amber-800' : 'text-slate-400')}
             ${invTile('🧾 Crédito de proveedores', formatCOP(debts.provTotal), `${debts.prov.length} proveedor(es)${overdue.length ? ` · ${overdue.length} vencida(s)` : ''}`, debts.provTotal >= 1 ? 'text-amber-800' : 'text-slate-400')}
             ${invTile('🤝 Aportes de socios', formatCOP(debts.sociosTotal), debts.socios.length ? debts.socios.map(x => `${escapeHTML(x.name)} ${formatCOP(x.amount)}`).join(' · ') : 'pagos hechos por socios, sin reembolsar', debts.sociosTotal >= 1 ? 'text-violet-800' : 'text-slate-400')}
@@ -8639,7 +8693,7 @@ notify pgrst, 'reload schema';</pre>
         const net = s.totalIn - s.cashOut;
         return `
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            ${invTile('Entró (cobros e ingresos)', formatCOP(s.totalIn), `${formatCOP(s.inOT)} de OT · ${formatCOP(s.inOther)} otros`, 'text-[#006c10]')}
+            ${invTile('Entró (cobros e ingresos)', formatCOP(s.totalIn), cajaInText(s), 'text-[#006c10]')}
             ${invTile('Compras y gastos', formatCOP(s.totalOut), 'todas las formas de pago', 'text-[#C2185B]')}
             ${invTile('Salió de caja y banco', formatCOP(s.cashOut), `incluye ${formatCOP(s.debtPaid)} en abonos a deudas${s.fees ? ` y ${formatCOP(s.fees)} de comisiones` : ''}`, 'text-[#C2185B]')}
             ${invTile('Flujo neto de dinero', formatCOP(net), s.cashDiff ? `diferencias de arqueo: ${formatCOP(s.cashDiff)}` : 'entradas − salidas reales', net >= 0 ? 'text-[#006c10]' : 'text-red-700')}
@@ -8790,7 +8844,7 @@ notify pgrst, 'reload schema';</pre>
             </div>
             <div style="padding:16px 26px; display:flex; flex-direction:column; gap:12px;">
               <div class="pdf-avoid-break" style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">
-                ${tile('Entró (cobros e ingresos)', formatCOP(s.totalIn), `${formatCOP(s.inOT)} de OT · ${formatCOP(s.inOther)} otros`, '#047857')}
+                ${tile('Entró (cobros e ingresos)', formatCOP(s.totalIn), cajaInText(s), '#047857')}
                 ${tile('Compras y gastos', formatCOP(s.totalOut), 'todas las formas de pago', '#BE185D')}
                 ${tile('Salió de caja y banco', formatCOP(s.cashOut), `abonos a deudas ${formatCOP(s.debtPaid)}${s.fees ? ` · comisiones ${formatCOP(s.fees)}` : ''}`, '#BE185D')}
                 ${tile('Flujo neto de dinero', formatCOP(net), s.cashDiff ? `diferencias de arqueo ${formatCOP(s.cashDiff)}` : 'entradas − salidas reales', net >= 0 ? '#047857' : '#B91C1C')}
@@ -8832,6 +8886,7 @@ notify pgrst, 'reload schema';</pre>
           ['RESUMEN'],
           ['Entró (cobros e ingresos)', s.totalIn],
           ['  de OT', s.inOT],
+          ['  de ventas de mostrador', s.inMS],
           ['  otros ingresos', s.inOther],
           ['Compras y gastos (todas las formas de pago)', s.totalOut],
           ['Salió de caja y banco', s.cashOut],
@@ -8897,22 +8952,22 @@ notify pgrst, 'reload schema';</pre>
           if (sel?.o?.orderNumber) {
             info = `<div class="rounded-xl bg-[#F4F6F9] border border-[#E9ECEF] px-3 py-2 text-xs text-[#13294B] flex flex-wrap gap-x-4 gap-y-1">
               <span><b>${escapeHTML(cajaOrderLabel(sel.o))}</b> · ${escapeHTML(sel.o.client?.name || 'Sin cliente')} · ${escapeHTML(sel.o.status)}</span>
-              <span>Total OT <b>${formatCOP(sel.total)}</b></span><span>Pagado <b class="text-[#006c10]">${formatCOP(sel.paid)}</b></span>
+              <span>Total <b>${formatCOP(sel.total)}</b></span><span>Pagado <b class="text-[#006c10]">${formatCOP(sel.paid)}</b></span>
               <span>Saldo <b class="${sel.pending >= 1 ? 'text-[#EB3C7D]' : 'text-[#006c10]'}">${formatCOP(sel.pending)}</b></span></div>`;
           }
           fields = `
             <div class="lg:col-span-12"><span class="${INV_LABEL}">Medio de pago del cliente *</span>${btnGroup('method', CAJA_IN_METHODS, d.method)}</div>
-            <label class="block lg:col-span-5"><span class="${INV_LABEL}">Orden de servicio (OT)</span>
-              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(rows, d.orderId, { emptyLabel: '— Sin OT: otro ingreso (venta de mostrador, etc.) —', extra: cajaOtherOrderRows(rows, d.orderId), extraLabel: 'Otras órdenes (sin saldo, anteriores a la caja o cotizaciones)' })}</select></label>
+            <label class="block lg:col-span-5"><span class="${INV_LABEL}">Orden (OT) o venta de mostrador (VM)</span>
+              <select name="orderId" data-caja-draft class="${INV_INPUT}">${cajaOrderOptionsHTML(rows, d.orderId, { emptyLabel: '— Otro ingreso: reintegro, etc. (los accesorios se venden en Mostrador) —', extra: cajaOtherOrderRows(rows, d.orderId), extraLabel: 'Otras órdenes (sin saldo, anteriores a la caja o cotizaciones)' })}</select></label>
             ${input('amount', 'Valor recibido *', moneyAttrs, 'lg:col-span-2')}
             ${input('date', 'Fecha', 'type="date"', 'lg:col-span-2')}
             ${input('ref', d.method === 'efectivo' ? 'N° recibo (opcional)' : 'N° de transacción / comprobante', 'placeholder="Referencia"', 'lg:col-span-3')}
-            ${input('concept', d.orderId ? 'Concepto (opcional)' : 'Concepto *', `placeholder="${d.orderId ? 'Anticipo, abono, pago total…' : 'Venta de mostrador, reintegro…'}"`, 'lg:col-span-5')}
+            ${input('concept', d.orderId ? 'Concepto (opcional)' : 'Concepto *', `placeholder="${d.orderId ? 'Anticipo, abono, pago total…' : 'Reintegro, venta de chatarra…'}"`, 'lg:col-span-5')}
             ${input('note', 'Observación', '', 'lg:col-span-7')}`;
         } else if (kind === 'egreso') {
           const meth = CAJA_OUT_METHODS[d.method] || {};
           const cfg = cajaConfig();
-          const orderRows = (state.orders || []).filter(o => !o._isSample && isQuoteApproved(o))
+          const orderRows = svcOrders().filter(o => !o._isSample && isQuoteApproved(o))
             .filter(o => o.status !== 'Entregada' || o.id === d.orderId || (revenueDateOf(o) || '') >= invAddDays(todayISO(), -45))
             .map(o => ({ o, pending: 0 })).sort((a, b) => String(b.o.orderNumber).localeCompare(String(a.o.orderNumber), 'es', { numeric: true }));
           if (d.sourceKey) info = `<div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">🧾 Este pago queda asociado a la compra pendiente seleccionada en <b>Por pagar</b>; al registrarlo desaparece de esa lista. <button type="button" data-caja-act="unlink-source" class="underline font-semibold">Desvincular</button></div>`;
@@ -9154,18 +9209,18 @@ notify pgrst, 'reload schema';</pre>
         const table = (list, empty) => `
           <div class="overflow-x-auto rounded-xl border border-[#E9ECEF]"><table class="w-full text-sm min-w-[860px]">
             <thead class="bg-[#F4F6F9] text-[#13294B] font-display text-[10.5px] uppercase"><tr>
-              <th class="px-3 py-2 text-left">OT · cliente</th><th class="px-3 py-2 text-left w-44">Estado</th><th class="px-3 py-2 text-right w-28">Total OT</th>
+              <th class="px-3 py-2 text-left">Número · cliente</th><th class="px-3 py-2 text-left w-44">Estado</th><th class="px-3 py-2 text-right w-28">Total</th>
               <th class="px-3 py-2 text-right w-32">Pagado</th><th class="px-3 py-2 text-right w-28">Saldo</th><th class="px-2 py-2 w-56"></th></tr></thead>
             <tbody>${list.map(row).join('') || `<tr><td colspan="6" class="px-3 py-6 text-center text-sm text-slate-400">${empty}</td></tr>`}</tbody>
           </table></div>`;
         return `
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            ${invTile('Total por cobrar', formatCOP(pending.reduce((s, r) => s + r.pending, 0)), `${pending.length} OT con saldo`, 'text-[#EB3C7D]')}
-            ${invTile('Entregadas sin pagar completo', formatCOP(delivered.reduce((s, r) => s + r.pending, 0)), `${delivered.length} OT · cobrar ya`, delivered.length ? 'text-red-700' : 'text-slate-400')}
+            ${invTile('Total por cobrar', formatCOP(pending.reduce((s, r) => s + r.pending, 0)), `${pending.length} con saldo`, 'text-[#EB3C7D]')}
+            ${invTile('Entregadas sin pagar completo', formatCOP(delivered.reduce((s, r) => s + r.pending, 0)), `${delivered.length} por cobrar ya`, delivered.length ? 'text-red-700' : 'text-slate-400')}
             ${invTile('En proceso: saldo por cobrar', formatCOP(inProcess.reduce((s, r) => s + r.pending, 0)), `${inProcess.length} OT abiertas`)}
             ${invTile('Anticipos recibidos', formatCOP(advances), 'de OT que aún no se entregan', 'text-[#006c10]')}
           </div>
-          ${card('💸 Entregadas con saldo pendiente', 'El vehículo ya salió del taller y falta plata: prioridad de cobro', table(delivered, '✓ Todas las OT entregadas están pagadas.'))}
+          ${card('💸 Entregadas con saldo pendiente', 'El vehículo o el artículo ya salió del taller y falta plata: prioridad de cobro', table(delivered, '✓ Todo lo entregado está pagado.'))}
           ${card('🔧 En proceso', 'OT abiertas: anticipos recibidos y lo que falta cobrar al entregar', table(inProcess, 'No hay OT abiertas con saldo.'))}
           ${credit.length ? card('↩️ Saldo a favor de clientes', 'Pagaron más que el total de la OT (o la cotización bajó después): devuelve o ajusta', table(credit, '')) : ''}
           <p class="text-[11px] text-slate-500">La caja vigila las OT abiertas, las entregadas desde el <b>${formatDateES(cajaStartDate())}</b> (inicio de la caja, se cambia en ⚙️ Configuración) y cualquier OT con pagos registrados. El total es el de la cotización de la OT, IVA incluido.</p>`;
@@ -10943,6 +10998,10 @@ notify pgrst, 'reload schema';</pre>
          ========================================================================= */
       function validateDocumentForPDF(docType, order) {
         if (docType.startsWith('po:')) return poValidation(order, poFind(order, docType.slice(3)));
+        if (docType === 'sale') {
+          const st = cajaOrderStatus(order);
+          return { checks: [`${v2Plural(order.quote.parts.length, 'artículo', 'artículos')} por ${formatCOP(st.total)}`], warnings: isVoidSale(order) ? ['Esta venta está anulada'] : st.pending >= 1 ? [`Queda un saldo de ${formatCOP(st.pending)}`] : [] };
+        }
         const fin = computeOrderFinancials(order);
         const plate = (order.vehicle.plate || '').trim();
         const clientName = (order.client.name || '').trim();
@@ -11003,6 +11062,7 @@ notify pgrst, 'reload schema';</pre>
         const otToken = safeFileToken(order.orderNumber, 'OT');
 
         if (docType.startsWith('po:')) return buildPurchaseOrderConfig(docType, order);
+        if (docType === 'sale') return msReceiptConfig(order);
         if (docType === 'order') {
           const waMsg = buildQuoteWhatsAppMessage(order);
           const phone = cleanPhoneCO(order.client.phone);
@@ -11489,7 +11549,7 @@ notify pgrst, 'reload schema';</pre>
           return;
         }
         state.orders = imported;
-        state.activeOrderId = state.orders[0].id;
+        state.activeOrderId = firstOrderId();
         state.activeTab = isQuoteApproved(state.orders[0]) ? 'os' : 'quote';
         saveToStorageImmediate(true);
         if (state.cloud.connected) pushAllLocalOrdersToCloud(false);
@@ -11672,7 +11732,7 @@ notify pgrst, 'reload schema';</pre>
 
         document.getElementById('btnModalDownloadPDF')?.addEventListener('click', async () => {
           const cfg = state.currentDocConfig;
-          const order = getActiveOrder();
+          const order = state.orders.find(o => o.id === cfg?.orderId) || getActiveOrder();
           if (!cfg || !order) return;
           const btnLabel = document.getElementById('btnModalDownloadPDFLabel');
           if (btnLabel) btnLabel.textContent = 'Generando PDF...';
@@ -12358,8 +12418,19 @@ notify pgrst, 'reload schema';`;
       }
 
       function getBusinessOrders() {
-        return state.orders.filter(o => !o._isSample);
+        return state.orders.filter(o => !o._isSample && !isVoidSale(o));
       }
+      // "3 órdenes entregadas y 2 ventas de mostrador"
+      function salesCountText(list) {
+        const m = list.filter(isSale).length, n = list.length - m;
+        return [n || !m ? v2Plural(n, 'orden entregada', 'órdenes entregadas') : '', m ? v2Plural(m, 'venta de mostrador', 'ventas de mostrador') : ''].filter(Boolean).join(' y ');
+      }
+      function reportCountText(list, one = 'orden(es)') {
+        const m = list.filter(isSale).length;
+        return m ? `${list.length - m} ${one} y ${v2Plural(m, 'venta de mostrador', 'ventas de mostrador')}` : `${list.length} ${one}`;
+      }
+      function salePlateText(o) { return isSale(o) ? 'MOSTRADOR' : (o.vehicle?.plate || 'SIN PLACA').toUpperCase(); }
+      function saleClientText(o, empty = '—') { return o.client?.name || (isSale(o) ? 'Consumidor final' : empty); }
 
       // ---------- Rangos de fechas (ISO yyyy-mm-dd, hora local) ----------
       function isoFromDate(d) {
@@ -12510,6 +12581,7 @@ notify pgrst, 'reload schema';`;
         const inProgress = summarizeOrders(inProgressOrders);
         const pendingQ = summarizeOrders(pendingQuotes);
         const sum = summarizeOrders(revenueOrders);
+        const sumOT = summarizeOrders(revenueOrders.filter(o => !isSale(o))), sumMS = summarizeOrders(revenueOrders.filter(isSale));
         const fixedPeriod = fixedMonthly * period.months;
         const operatingProfit = sum.grossProfit - fixedPeriod;
         const operatingMarginPct = sum.netRevenue > 0 ? (operatingProfit / sum.netRevenue) * 100 : null;
@@ -12558,7 +12630,7 @@ notify pgrst, 'reload schema';`;
             })
           };
         })();
-        const avgTicket = sum.count > 0 ? sum.netRevenue / sum.count : null;
+        const avgTicket = sumOT.count > 0 ? sumOT.netRevenue / sumOT.count : null; // solo órdenes: una venta de mostrador lo distorsiona
         const breakevenOrders = breakevenRevenue !== null && avgTicket ? Math.ceil(breakevenRevenue / avgTicket) : null;
 
         // Serie mensual
@@ -12581,7 +12653,7 @@ notify pgrst, 'reload schema';`;
 
         // Órdenes por estado (todas las del período)
         const byStatus = STATUS_LIST.map(st => {
-          const list = inPeriod.filter(o => o.status === st);
+          const list = inPeriod.filter(o => o.status === st && !isSale(o));
           const s = summarizeOrders(list);
           return { status: st, count: list.length, value: s.netRevenue };
         });
@@ -12671,7 +12743,7 @@ notify pgrst, 'reload schema';`;
         return {
           caja,
           costs, fixedMonthly, fixedPeriod, period, sum, operatingProfit, operatingMarginPct,
-          breakevenRevenue, breakevenOrders, marginSource, avgTicket, monthly, byStatus,
+          breakevenRevenue, breakevenOrders, marginSource, avgTicket, sumOT, sumMS, monthly, byStatus,
           technicians, reqByStatus, inShopValue, toBuyValue, suppliers, topParts, lowMargin, reqToReview,
           inProgress, pendingQ, deliveredWithoutClose, revenueOrders,
           goalProgress: computeGoalProgress(sum, period.months),
@@ -12826,7 +12898,8 @@ notify pgrst, 'reload schema';`;
           from, to, rows, totals: t,
           grossMarginPct,
           partsMarginPct,
-          avgTicket: rows.length ? t.netBase / rows.length : null,
+          avgTicket: (() => { const l = rows.filter(r => !isSale(r.o)); return l.length ? l.reduce((s, r) => s + r.netBase, 0) / l.length : null; })(),
+          list: rows.map(r => r.o), ms: rows.filter(r => isSale(r.o)).reduce((a, r) => ({ n: a.n + 1, total: a.total + r.total, gross: a.gross + r.grossProfit }), { n: 0, total: 0, gross: 0 }),
           fixedPeriod,
           operatingProfit: t.grossProfit - fixedPeriod,
           breakevenRevenue,
@@ -12925,7 +12998,7 @@ notify pgrst, 'reload schema';`;
           <div style="margin-top:8px; border-radius:8px; padding:8px 10px; background:${opGood ? '#ECFDF5' : '#FEF2F2'}; border:1px solid ${opGood ? '#A7F3D0' : '#FECACA'};">
             <div style="font-size:8.5px; font-weight:800; text-transform:uppercase; color:${opGood ? VIZ.goodText : '#B91C1C'};">${opGood ? '▲ Utilidad operativa' : '▼ Pérdida operativa'}</div>
             <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:15px; color:${opGood ? VIZ.goodText : '#B91C1C'};">${formatCOP(data.operatingProfit)}</div>
-            <div style="font-size:8.5px; color:#64748B;">${data.days} día(s) · ${data.rows.length} orden(es)</div>
+            <div style="font-size:8.5px; color:#64748B;">${data.days} día(s) · ${reportCountText(data.list)}</div>
           </div>`;
 
         // 4) Objetivos
@@ -13013,8 +13086,8 @@ notify pgrst, 'reload schema';`;
           <tr style="background:${i % 2 ? '#FAFBFC' : '#FFFFFF'};">
             <td style="${td} font-weight:700; color:#13294B; white-space:nowrap;">${escapeHTML(r.o.orderNumber)}</td>
             <td style="${td} white-space:nowrap;">${formatDateES(r.closeDate)}${r.noCloseDate ? '*' : ''}</td>
-            <td style="${td}">${escapeHTML(r.o.client?.name || '—')}<div style="color:#64748B; font-size:8.5px;">${escapeHTML(r.o.client?.docId || 'Sin CC/NIT')}</div></td>
-            <td style="${td} white-space:nowrap;">${escapeHTML((r.o.vehicle?.plate || 'SIN PLACA').toUpperCase())}</td>
+            <td style="${td}">${escapeHTML(saleClientText(r.o))}<div style="color:#64748B; font-size:8.5px;">${escapeHTML(r.o.client?.docId || 'Sin CC/NIT')}</div></td>
+            <td style="${td} white-space:nowrap;">${escapeHTML(salePlateText(r.o))}</td>
             <td style="${td}">${escapeHTML(r.o.attendedBy || '—')}</td>
             <td style="${td} ${num}">${formatCOP(r.netBase)}</td>
             <td style="${td} ${num}">${formatCOP(r.iva)}</td>
@@ -13024,11 +13097,11 @@ notify pgrst, 'reload schema';`;
 
         const billingRows = data.rows.map((r, i) => {
           const c = r.o.client || {};
-          const miss = (v) => v ? escapeHTML(v) : '<span style="color:#B91C1C; font-weight:700;">PENDIENTE</span>';
+          const miss = (v) => v ? escapeHTML(v) : r.einv.final ? '—' : '<span style="color:#B91C1C; font-weight:700;">PENDIENTE</span>';
           return `
             <tr style="background:${i % 2 ? '#FAFBFC' : '#FFFFFF'};">
               <td style="${td} font-weight:700; color:#13294B; white-space:nowrap;">${escapeHTML(r.o.orderNumber)}</td>
-              <td style="${td}">${miss(c.name)}</td>
+              <td style="${td}">${r.einv.final ? 'Consumidor final' : miss(c.name)}</td>
               <td style="${td} white-space:nowrap;">${miss(c.docId)}</td>
               <td style="${td}">${miss(c.email)}</td>
               <td style="${td}">${miss(c.address)}</td>
@@ -13056,7 +13129,7 @@ notify pgrst, 'reload schema';`;
               </div>
               <div style="text-align:right;">
                 <div style="display:inline-block; background:#EB3C7D; color:#FFFFFF; font-family:'Montserrat',sans-serif; font-weight:800; font-size:9px; letter-spacing:0.06em; height:18px; line-height:18px; padding:0 10px; white-space:nowrap; border-radius:99px; margin-bottom:4px;"><span data-pdf-nudge="-3">INFORME ${escapeHTML(typeLabel.toUpperCase())}</span></div>
-                <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:16px; color:#FCD116; letter-spacing:0.03em;">ÓRDENES CERRADAS Y ENTREGADAS</div>
+                <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:16px; color:#FCD116; letter-spacing:0.03em;">${data.ms.n ? 'VENTAS: ÓRDENES Y MOSTRADOR' : 'ÓRDENES CERRADAS Y ENTREGADAS'}</div>
                 <div style="font-family:'Montserrat',sans-serif; font-weight:700; font-size:12.5px; color:#FFFFFF; margin-top:2px;">${rangeLabel(data.from, data.to)}</div>
                 <div style="font-size:10px; color:#CBD5E1; margin-top:2px;">Generado: ${nowStr}</div>
               </div>
@@ -13064,20 +13137,21 @@ notify pgrst, 'reload schema';`;
 
             <div style="padding:16px 26px; display:flex; flex-direction:column; gap:12px;">
               <div class="pdf-avoid-break" style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">
-                ${tile('Órdenes cerradas', String(data.rows.length), data.avgTicket ? `Ticket prom. ${formatCOP(data.avgTicket)}` : '')}
+                ${tile(data.ms.n ? 'Órdenes y mostrador' : 'Órdenes cerradas', data.ms.n ? `${data.rows.length - data.ms.n} + ${data.ms.n}` : String(data.rows.length), data.avgTicket ? `Ticket prom. ${formatCOP(data.avgTicket)}` : '')}
                 ${tile('Total facturado (IVA inc.)', formatCOP(t.total), `IVA 19%: ${formatCOP(t.iva)}`)}
                 ${tile('Ingresos netos (sin IVA)', formatCOP(t.netBase), `M.O. ${formatCOP(t.netLabor)} · Rep. ${formatCOP(t.netParts)}`)}
                 ${tile('Utilidad bruta', formatCOP(t.grossProfit), `Margen repuestos ${fmtPct(data.partsMarginPct)} · costo rep. ${formatCOP(t.partsCost)}`, t.grossProfit >= 0 ? '#047857' : '#B91C1C')}
               </div>
 
+              ${data.ms.n ? `<div class="pdf-avoid-break" style="background:#F4F6F9; border:1px solid #E2E8F0; border-radius:10px; padding:8px 12px; font-size:10px; color:#475569;"><strong style="color:#13294B;">Ventas por canal (IVA inc.):</strong> órdenes de servicio ${formatCOP(t.total - data.ms.total)} · mostrador ${formatCOP(data.ms.total)}, que dejó ${formatCOP(data.ms.gross)} de utilidad bruta sin IVA.</div>` : ''}
               ${buildReportDashboardHTML(data, opGood)}
 
               ${empty ? `
                 <div class="pdf-avoid-break" style="border:1px dashed #CBD5E1; border-radius:10px; padding:22px; text-align:center; color:#64748B; font-size:12px;">
-                  No hay órdenes cerradas y entregadas entre el ${formatDateES(data.from)} y el ${formatDateES(data.to)}.
+                  No hay órdenes entregadas ni ventas de mostrador entre el ${formatDateES(data.from)} y el ${formatDateES(data.to)}.
                 </div>` : `
                 <div>
-                  <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:11px; color:#13294B; margin-bottom:5px; text-transform:uppercase;">Detalle de órdenes cerradas</div>
+                  <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:11px; color:#13294B; margin-bottom:5px; text-transform:uppercase;">${data.ms.n ? 'Detalle de órdenes y ventas de mostrador' : 'Detalle de órdenes cerradas'}</div>
                   <table style="width:100%; border-collapse:collapse;">
                     <thead><tr style="background:#13294B; color:#FFFFFF;">
                       <th style="${th}">OT</th><th style="${th}">Cierre</th><th style="${th}">Cliente / CC-NIT</th><th style="${th}">Placa</th><th style="${th}">Atendió</th>
@@ -13085,7 +13159,7 @@ notify pgrst, 'reload schema';`;
                     </tr></thead>
                     <tbody>${detailRows}</tbody>
                     <tfoot><tr style="background:#F4F6F9; font-weight:800; color:#13294B;">
-                      <td style="${td}" colspan="5">TOTAL (${data.rows.length} orden${data.rows.length === 1 ? '' : 'es'})</td>
+                      <td style="${td}" colspan="5">TOTAL (${data.ms.n ? reportCountText(data.list) : `${data.rows.length} orden${data.rows.length === 1 ? '' : 'es'}`})</td>
                       <td style="${td} ${num}">${formatCOP(t.netBase)}</td>
                       <td style="${td} ${num}">${formatCOP(t.iva)}</td>
                       <td style="${td} ${num}">${formatCOP(t.total)}</td>
@@ -13123,7 +13197,7 @@ notify pgrst, 'reload schema';`;
               <div class="pdf-avoid-break" style="font-size:8.5px; color:#94A3B8; line-height:1.5; border-top:1px solid #E9ECEF; padding-top:8px;">
                 Se incluyen las órdenes en estado "Entregada" cuya fecha de cierre y entrega está dentro del período. Valores en pesos colombianos;
                 los precios de la app incluyen IVA 19%, que se descuenta para calcular la base, el costo de repuestos y la utilidad.
-                El costo de cada orden sale de su requisición; si no tiene costos, de la cotización. ${data.rows.length ? costSourceText(data.rows.filter(r => r.costSource === 'requisicion').length, data.rows.filter(r => r.costSource !== 'requisicion').length) : ''}
+                El costo de cada orden sale de su requisición; si no tiene costos, de la cotización.${data.ms.n ? ' El de las ventas de mostrador es el costo del artículo al venderlo.' : ''} ${data.rows.length ? costSourceText(data.rows.filter(r => r.costSource === 'requisicion').length, data.rows.filter(r => r.costSource !== 'requisicion').length) : ''}
                 ${(() => { const w = data.rows.filter(r => r.costReview.incomplete); return w.length ? `<b style="color:#B45309;">Requisiciones por revisar (la utilidad puede verse más alta de lo real): ${w.map(r => escapeHTML(r.o.orderNumber)).join(', ')}.</b>` : ''; })()}
                 Los costos fijos se prorratean por día según los valores mensuales registrados en el Panel Administrativo.
               </div>
@@ -13140,22 +13214,22 @@ notify pgrst, 'reload schema';`;
         const r0 = (n) => Math.round(Number(n) || 0);
         const header = ['OT', 'Cotización', 'Fecha cierre', 'Fecha ingreso', 'Nombre completo', 'Cédula/NIT', 'Correo', 'Dirección', 'Teléfono',
           'Placa', 'Vehículo', 'Atendió', 'Mano de obra sin IVA', 'Repuestos sin IVA', 'Base sin IVA', 'IVA', 'Total con IVA',
-          'Costo repuestos sin IVA', 'Utilidad bruta', 'Datos facturación', 'Costo según', 'Costo cotizado sin IVA', 'Requisición por revisar'];
+          'Costo repuestos sin IVA', 'Utilidad bruta', 'Datos facturación', 'Costo según', 'Costo cotizado sin IVA', 'Requisición por revisar', 'Tipo de venta'];
         const lines = [header.map(csvCell).join(';')];
         data.rows.forEach(r => {
           const c = r.o.client || {}, v = r.o.vehicle || {};
           lines.push([
             r.o.orderNumber, r.o.quoteNumber || '', formatDateES(r.closeDate) + (r.noCloseDate ? ' (sin fecha de cierre)' : ''), formatDateES(r.o.dateIn),
-            c.name || '', c.docId || '', c.email || '', c.address || '', c.phone || '',
+            saleClientText(r.o, ''), c.docId || '', c.email || '', c.address || '', c.phone || '',
             (v.plate || '').toUpperCase(), [v.brandLine, v.year].filter(Boolean).join(' '), r.o.attendedBy || '',
             r0(r.netLabor), r0(r.netParts), r0(r.netBase), r0(r.iva), r0(r.total), r0(r.partsCost), r0(r.grossProfit),
-            r.einv.complete ? 'Completos' : 'Falta: ' + r.einv.missing.join(', '),
-            r.costSource === 'requisicion' ? 'Requisición' : 'Cotización', r0(r.quotedCost), r.costReview.incomplete ? costGapText(r.costReview) : ''
+            r.einv.final ? 'Consumidor final' : r.einv.complete ? 'Completos' : 'Falta: ' + r.einv.missing.join(', '),
+            isSale(r.o) ? 'Mostrador' : r.costSource === 'requisicion' ? 'Requisición' : 'Cotización', r0(r.quotedCost), r.costReview.incomplete ? costGapText(r.costReview) : '', isSale(r.o) ? 'Mostrador' : 'Orden de servicio'
           ].map(csvCell).join(';'));
         });
         const t = data.totals;
-        lines.push(['TOTAL', '', '', '', `${data.rows.length} órdenes`, '', '', '', '', '', '', '',
-          r0(t.netLabor), r0(t.netParts), r0(t.netBase), r0(t.iva), r0(t.total), r0(t.partsCost), r0(t.grossProfit), '', '', r0(data.rows.reduce((s, r) => s + r.quotedCost, 0)), ''].map(csvCell).join(';'));
+        lines.push(['TOTAL', '', '', '', reportCountText(data.list, 'órdenes'), '', '', '', '', '', '', '',
+          r0(t.netLabor), r0(t.netParts), r0(t.netBase), r0(t.iva), r0(t.total), r0(t.partsCost), r0(t.grossProfit), '', '', r0(data.rows.reduce((s, r) => s + r.quotedCost, 0)), '', ''].map(csvCell).join(';'));
 
         // Segunda tabla: inventario consumido por orden (origen, proveedor, NIT, factura, costo e IVA)
         const inv = buildConsumedInventoryRows(data.rows.map(r => r.o));
@@ -13188,7 +13262,7 @@ notify pgrst, 'reload schema';`;
         if (admin.reportFormat === 'csv') {
           const blob = new Blob([buildClosedOrdersCSV(data)], { type: 'text/csv;charset=utf-8' });
           triggerBlobDownload(blob, `${base}.csv`);
-          showToast(`Informe ${tag.toLowerCase()} descargado en Excel (CSV): ${data.rows.length} orden(es).`, 'success');
+          showToast(`Informe ${tag.toLowerCase()} descargado en Excel (CSV): ${reportCountText(data.list)}.`, 'success');
           return;
         }
         const original = btn ? btn.innerHTML : '';
@@ -13196,7 +13270,7 @@ notify pgrst, 'reload schema';`;
           if (btn) { btn.disabled = true; btn.innerHTML = 'Generando…'; }
           const blob = await generatePDFBlobFromHTML(buildClosedOrdersReportHTML(type, data));
           triggerBlobDownload(blob, `${base}.pdf`);
-          showToast(`Informe ${tag.toLowerCase()} descargado: ${data.rows.length} orden(es) cerrada(s).`, 'success');
+          showToast(`Informe ${tag.toLowerCase()} descargado: ${reportCountText(data.list, 'orden(es) cerrada(s)')}.`, 'success');
         } catch (err) {
           console.error(err);
           showToast(`No se pudo generar el PDF: ${err.message || err}`, 'danger');
@@ -13209,7 +13283,7 @@ notify pgrst, 'reload schema';`;
         const ref = isValidISO(admin.reportRef) ? admin.reportRef : todayISO();
         const btn = (type, icon, title) => {
           const { from, to } = getClosedReportRange(type);
-          const n = closedOrdersInRange(from, to).length;
+          const list = closedOrdersInRange(from, to), n = list.length;
           return `
             <button type="button" data-closed-report="${type}"
               class="text-left rounded-xl border border-[#E9ECEF] bg-[#F4F6F9] hover:bg-white hover:border-[#EB3C7D] hover:shadow-sm p-3 transition disabled:opacity-60">
@@ -13218,10 +13292,10 @@ notify pgrst, 'reload schema';`;
                 <svg class="w-4 h-4 text-[#EB3C7D] shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
               </span>
               <span class="block text-[11px] text-slate-500 mt-1">${rangeLabel(from, to)}</span>
-              <span class="block text-[11px] font-semibold ${n ? 'text-[#006c10]' : 'text-slate-400'} mt-0.5">${n} orden(es) cerrada(s)</span>
+              <span class="block text-[11px] font-semibold ${n ? 'text-[#006c10]' : 'text-slate-400'} mt-0.5">${reportCountText(list, 'orden(es) cerrada(s)')}</span>
             </button>`;
         };
-        return card('Informes de órdenes cerradas', 'Descarga el informe para el contador: total facturado, IVA, utilidad, datos de facturación e inventario consumido (origen, proveedor, NIT y factura) de cada orden entregada', `
+        return card('Informes de ventas', 'Descarga el informe para el contador, con las órdenes entregadas y las ventas de mostrador: total facturado, IVA, utilidad, datos de facturación e inventario consumido (origen, proveedor, NIT y factura)', `
           <div class="flex flex-wrap items-end gap-3 mb-3">
             <label class="text-xs font-semibold text-[#13294B]">
               Fecha de referencia (día, semana y mes)
@@ -13257,16 +13331,16 @@ notify pgrst, 'reload schema';`;
                 <tr class="border-t border-[#E9ECEF] hover:bg-[#F4F6F9] cursor-pointer" data-admin-open-order="${escapeHTML(o.id)}">
                   <td class="py-2 pr-2 font-semibold text-[#13294B] whitespace-nowrap">${escapeHTML(o.orderNumber)}</td>
                   <td class="py-2 pr-2 whitespace-nowrap">${formatDateES(revenueDateOf(o))}${o.closedAt ? '' : ' *'}</td>
-                  <td class="py-2 pr-2 max-w-[200px] truncate">${escapeHTML(o.client?.name || '—')}</td>
-                  <td class="py-2 pr-2 whitespace-nowrap">${escapeHTML((o.vehicle?.plate || 'SIN PLACA').toUpperCase())}</td>
+                  <td class="py-2 pr-2 max-w-[200px] truncate">${escapeHTML(saleClientText(o))}</td>
+                  <td class="py-2 pr-2 whitespace-nowrap">${escapeHTML(salePlateText(o))}</td>
                   <td class="py-2 pr-2">${escapeHTML(o.attendedBy || '—')}</td>
                   <td class="py-2 text-right tabular-nums font-semibold text-[#13294B]">${formatCOP(computeOrderFinancials(o).grandTotalSale)}</td>
                 </tr>`).join('')}
               </tbody>
             </table>
           </div>`
-          : '<p class="text-sm text-slate-400 py-6 text-center">No hay órdenes cerradas en el período seleccionado.</p>';
-        return card(`Órdenes cerradas en el período (${rows.length})`, `${escapeHTML(d.period.label)} · haz clic en una orden para abrirla`, body);
+          : '<p class="text-sm text-slate-400 py-6 text-center">No hay ventas en el período seleccionado.</p>';
+        return card(rows.some(isSale) ? 'Órdenes cerradas y ventas de mostrador' : `Órdenes cerradas en el período (${rows.length})`, `${escapeHTML(d.period.label)} · ${rows.some(isSale) ? salesCountText(rows) + ' · ' : ''}haz clic en una fila para abrirla`, body);
       }
 
       // Sección Caja del Panel Admin: mismo período del panel, mismas cifras que la Caja
@@ -13276,11 +13350,11 @@ notify pgrst, 'reload schema';`;
         const flow = s.totalIn - s.cashOut;
         const realGood = c.realOperatingProfit >= 0;
         const tiles = [
-          kpiTile({ label: 'Cobrado en el período (IVA inc.)', value: formatCOP(c.collected), tone: c.collected > 0 ? 'good' : '', sub: `${formatCOP(s.inOT)} de OT · ${formatCOP(s.inOther)} otros ingresos` }),
+          kpiTile({ label: 'Cobrado en el período (IVA inc.)', value: formatCOP(c.collected), tone: c.collected > 0 ? 'good' : '', sub: cajaInText(s, 'otros ingresos') }),
           kpiTile({ label: 'Compras y gastos registrados', value: formatCOP(s.totalOut), sub: `Gastos operativos ${formatCOP(c.opExpenses)} · repuestos e inventario ${formatCOP(c.purchases)}` }),
           kpiTile({ label: 'Flujo neto de dinero', value: formatCOP(flow), tone: flow >= 0 ? 'good' : 'bad', icon: flow >= 0 ? '▲ ' : '▼ ', sub: `Entró ${formatCOP(s.totalIn)} − salió de caja y banco ${formatCOP(s.cashOut)}` }),
           kpiTile({ label: 'Disponible hoy', value: formatCOP(c.available), tone: c.available < 0 ? 'bad' : '', sub: `Efectivo ${formatCOP(c.cash)} · Banco ${formatCOP(c.bank)} · Link ${formatCOP(c.link)}` }),
-          kpiTile({ label: 'Por cobrar a clientes (hoy)', value: formatCOP(c.receivableTotal), tone: c.receivableTotal >= 1 ? 'bad' : '', sub: `${c.receivables.length} OT con saldo · ${c.receivables.filter(x => x.delivered).length} ya entregada(s)` }),
+          kpiTile({ label: 'Por cobrar a clientes (hoy)', value: formatCOP(c.receivableTotal), tone: c.receivableTotal >= 1 ? 'bad' : '', sub: `${c.receivables.length} con saldo · ${c.receivables.filter(x => x.delivered).length} ya entregada(s)` }),
           kpiTile({ label: 'Deudas (hoy)', value: formatCOP(c.debtTotal), sub: `Tarjeta ${formatCOP(c.debts.tarjeta)} · Proveedores ${formatCOP(c.debts.provTotal)} · Socios ${formatCOP(c.debts.sociosTotal)}` }),
           kpiTile({ label: 'Compras sin pago registrado', value: formatCOP(c.payableTotal), sub: `${c.payables.length} compra(s) de OT o inventario sin registrar cómo se pagaron` }),
           kpiTile({
@@ -13317,7 +13391,7 @@ notify pgrst, 'reload schema';`;
             ${c.hasMoves ? '' : `<div class="rounded-xl px-3 py-2 text-xs border bg-amber-50 border-amber-200 text-amber-900">⚠️ La caja aún no tiene movimientos: registra los saldos iniciales y los cobros para ver aquí lo cobrado, los gastos y los saldos reales.</div>`}
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${tiles}</div>
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              ${card('🔁 Ventas vs. cobros', 'Por qué las ventas de las OT no son iguales a lo que entró a la caja', cajaReconciliationHTML(c))}
+              ${card('🔁 Ventas vs. cobros', 'Por qué las ventas no son iguales a lo que entró a la caja', cajaReconciliationHTML(c))}
               ${card('🗂️ Gastos reales vs. costos fijos', 'Gastos operativos registrados en la caja frente a los costos fijos que estimaste', expensesBody)}
             </div>
           </section>`;
@@ -13438,12 +13512,14 @@ notify pgrst, 'reload schema';`;
         };
         const minus = (v) => (v > 0 ? '− ' : '') + formatCOP(v);
         const good = b.gross >= 0 ? VIZ.s3 : VIZ.critical;
+        const ms = Math.round(d.sumMS.netRevenue * (1 + IVA_RATE));
         const flow = b.total <= 0
-          ? '<p class="text-sm text-slate-500 py-6 text-center">Aún no hay órdenes entregadas con valor en este período.</p>'
+          ? '<p class="text-sm text-slate-500 py-6 text-center">Aún no hay ventas en este período.</p>'
           : `<div class="gn-r h"><span></span><span></span><span class="gn-v" style="font-size:11.5px;font-weight:400;color:inherit">Valor</span><span class="gn-p" style="font-size:11.5px">% de la venta</span></div>
-            ${row('', 'Ventas totales, IVA incluido', `${v2Plural(d.sum.count, 'orden entregada', 'órdenes entregadas')}`, 0, b.total, VIZ.s1, formatCOP(b.total), pct(b.total))}
+            ${row('', 'Ventas totales, IVA incluido', salesCountText(d.revenueOrders.filter(o => { const m = orderMetrics(o); return m.netRevenue > 0 || m.netPartsCost > 0; })), 0, b.total, VIZ.s1, formatCOP(b.total), pct(b.total))}
+            ${ms > 0 ? row('det', 'Órdenes de servicio', '', 0, b.total - ms, VIZ.s1, formatCOP(b.total - ms), pct(b.total - ms)) + row('det', 'Ventas de mostrador', `Dejaron ${formatCOP(d.sumMS.grossProfit)} de utilidad bruta`, b.total - ms, b.total, VIZ.s1, formatCOP(ms), pct(ms)) : ''}
             ${row('', 'IVA de las ventas', `No es ingreso del taller. Ventas sin IVA: ${formatCOP(b.net)}`, b.net, b.total, '#8290A6', minus(b.iva), pct(b.iva))}
-            ${row('', 'Costo de repuestos e insumos', `${b.costSubs > 0 ? `Incluye ${formatCOP(b.costSubs)} de trabajos subcontratados. ` : ''}Sin IVA. ${costSourceText(d.sum.reqCount, d.sum.count - d.sum.reqCount)}`, b.gross, b.net, VIZ.s2, minus(b.cost), pct(b.cost))}
+            ${row('', 'Costo de repuestos e insumos', `${b.costSubs > 0 ? `Incluye ${formatCOP(b.costSubs)} de trabajos subcontratados. ` : ''}Sin IVA. ${d.sumOT.count || !d.sumMS.count ? costSourceText(d.sumOT.reqCount, d.sumOT.count - d.sumOT.reqCount) : ''}${d.sumMS.count ? ' En mostrador, el costo del inventario.' : ''}`, b.gross, b.net, VIZ.s2, minus(b.cost), pct(b.cost))}
             ${row('sum', 'Utilidad bruta', '', 0, b.gross, good, formatCOP(b.gross), pct(b.gross))}
             ${row('det', 'Mano de obra', '', 0, b.labor, VIZ.s3, formatCOP(b.labor), pct(b.labor))}
             ${row('det', 'Utilidad de los repuestos', d.sum.partsMarginPct === null ? '' : `Margen de ${fmtPct(d.sum.partsMarginPct)} sobre su venta`, b.labor, b.gross, b.parts >= 0 ? VIZ.s3 : VIZ.critical, formatCOP(b.parts), pct(b.parts))}`;
@@ -13453,7 +13529,7 @@ notify pgrst, 'reload schema';`;
           : `<div class="gn-f"><div class="t"><b>${ok ? 'La utilidad bruta cubre los costos fijos' : 'La utilidad bruta todavía no cubre los costos fijos'}</b><b class="tnum" style="color:${ok ? VIZ.goodText : '#B91C1C'}">${ok ? '▲ Ganancia' : '▼ Pérdida'} de ${formatCOP(Math.abs(b.operating))}</b></div>
             <div class="m" role="progressbar" aria-label="Costos fijos cubiertos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.max(0, Math.min(100, cover)))}"><i style="width:${Math.max(0, Math.min(100, cover)).toFixed(1)}%;background:${VIZ.s3}"></i></div>
             <p>${formatCOP(b.gross)} de utilidad bruta frente a ${formatCOP(b.fixed)} de costos fijos: ${b.gross >= 0 ? `cubre el ${fmtPct(cover, 0)}` : 'no cubre nada'}. Son ${formatCOP(d.fixedMonthly)} al mes, calculados para ${v2Plural(d.period.days, 'día', 'días')}.</p></div>`;
-        const rv = d.reqToReview, review = !rv.length ? '' : `<div class="gn-w"><b>${rv.length === 1 ? 'Hay 1 requisición por revisar' : `Hay ${rv.length} requisiciones por revisar`}: la utilidad puede verse más alta de lo real.</b>
+        const rv = d.reqToReview, review = !rv.length ? '' : `<div class="gn-w"><b>${rv.length === 1 ? (rv[0].det.sale ? 'Hay 1 venta sin costo' : 'Hay 1 requisición por revisar') : `Hay ${rv.length} ${rv.some(x => x.det.sale) ? 'costos' : 'requisiciones'} por revisar`}: la utilidad puede verse más alta de lo real.</b>
             <ul>${rv.slice(0, 6).map(({ o, det }) => `<li><button type="button" data-admin-open-order="${escapeHTML(o.id)}" data-open-tab="req"><b>${escapeHTML(o.orderNumber)}</b> · ${escapeHTML(costGapText(det))}</button></li>`).join('')}</ul>${rv.length > 6 ? `<p>Y ${rv.length - 6} más.</p>` : ''}</div>`;
         return card('Cómo va el negocio', `De lo que vendiste, cuánto queda · ${escapeHTML(d.period.label)}`, `<div id="gnCard">${flow}${foot}${review}</div>`);
       }
@@ -13568,8 +13644,8 @@ notify pgrst, 'reload schema';`;
         const alertRows = d.lowMargin.length ? d.lowMargin.map(({ o, f }) => `
           <tr class="border-t border-[#E9ECEF] hover:bg-[#F4F6F9] cursor-pointer" data-admin-open-order="${escapeHTML(o.id)}">
             <td class="py-2 pr-2 font-semibold text-[#13294B]">${escapeHTML(o.orderNumber)}</td>
-            <td class="py-2 pr-2">${escapeHTML((o.vehicle?.plate || 'SIN PLACA').toUpperCase())}</td>
-            <td class="py-2 pr-2 max-w-[180px] truncate">${escapeHTML(o.client?.name || '—')}</td>
+            <td class="py-2 pr-2">${escapeHTML(salePlateText(o))}</td>
+            <td class="py-2 pr-2 max-w-[180px] truncate">${escapeHTML(saleClientText(o))}</td>
             <td class="py-2 pr-2 text-xs">${escapeHTML(o.status)}</td>
             <td class="py-2 text-right tabular-nums font-bold text-[#dc3c3d]">▼ ${fmtPct(f.partsMarginPct)}</td>
           </tr>`).join('')
@@ -13649,7 +13725,7 @@ notify pgrst, 'reload schema';`;
                 Importar respaldo JSON
                 <input type="file" data-admin-import-json accept=".json,application/json" class="hidden" />
               </label>
-              <span class="text-xs text-slate-500">${state.orders.filter(o => !o._isSample).length} orden(es) registradas</span>
+              <span class="text-xs text-slate-500">${reportCountText(state.orders.filter(o => !o._isSample), 'orden(es) registradas')}</span>
             </div>
             <p class="mt-2 text-[11px] text-slate-400">Importar reemplaza todas las órdenes de este equipo por las del archivo; se pide confirmación antes de hacerlo.</p>`)}
 
@@ -13657,7 +13733,7 @@ notify pgrst, 'reload schema';`;
             <b>El análisis del negocio empieza el ${formatDateES(ADMIN_ANALYSIS_START)}</b>: las órdenes cerradas o ingresadas antes de esa fecha no se cuentan en los indicadores, gráficos ni informes.
             Salvo las ventas totales del resumen y la Caja, las cifras van sin IVA (los precios de la app incluyen IVA 19%; se descuenta tanto en ventas como en costo de repuestos).
             El costo de cada orden sale de su <b>requisición</b>; si la requisición no tiene costos, se usa el costo de la cotización.
-            Los ingresos, la utilidad, los repuestos vendidos y las ventas por persona se reconocen en la <b>fecha de cierre y entrega</b> de cada orden (estado "Entregada").
+            Los ingresos, la utilidad, los repuestos vendidos y las ventas por persona se reconocen en la <b>fecha de cierre y entrega</b> de cada orden (estado "Entregada"). Las <b>ventas de mostrador</b> cuentan en la fecha de la venta; el ticket promedio y "Órdenes por estado" son solo de órdenes.
             La sección <b>Caja y flujo de dinero</b> usa la fecha de cada pago o gasto registrado en la Caja (con IVA), igual que el módulo Caja; "Ventas vs. cobros" explica la diferencia con las ventas.
             Las secciones "Órdenes por estado", "Alertas" y "Proveedores" usan la fecha de ingreso de la orden. Los costos fijos usan los valores mensuales actuales para todos los meses.
             ${d.deliveredWithoutClose ? `<b>${d.deliveredWithoutClose} orden(es) entregada(s) no tienen fecha de cierre registrada</b> (son anteriores a este cambio) y se cuentan con su fecha de ingreso; puedes corregirlas con "Corregir fechas" en cada orden.` : ''}
@@ -13741,6 +13817,7 @@ notify pgrst, 'reload schema';`;
             const id = row.dataset.adminOpenOrder;
             const target = state.orders.find(o => o.id === id);
             if (!target) return;
+            if (isSale(target)) { msShowSale(id); return; }
             state.activeOrderId = id;
             state.activeTab = isQuoteApproved(target) ? 'os' : 'quote';
             v2.quiet = true; closeAdminPanel(); v2.quiet = false;
@@ -14003,7 +14080,7 @@ notify pgrst, 'reload schema';`;
          sincronización y los PDF siguen en las secciones 1 a 19, sin cambios de formato:
          la v1 y la v2 leen y escriben exactamente los mismos datos.
          ========================================================================= */
-      const V2_BASE = ['hoy', 'ordenes', 'orden', 'clientes'];
+      const V2_BASE = ['hoy', 'ordenes', 'orden', 'clientes', 'mostrador'];
       const V2_PANELS = { inventario: 'invPanel', caja: 'cajaPanel', panel: 'adminPanel' };
       const V2_CALL_AFTER_DAYS = 90; // clientes sin volver hace más de 3 meses: "por contactar"
       const V2_STAGE = {
@@ -14018,7 +14095,7 @@ notify pgrst, 'reload schema';`;
         pal: { items: [], i: 0 }, pendingDirty: new Set()
       };
       const V2_ICONS = {
-        plus: '<path d="M12 5v14M5 12h14"/>', sun: '<path d="M4 11l8-7 8 7M6 9.5V20h4.5v-5h3v5H18V9.5"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>', bag: '<path d="M5.500 8h13l1 12.500h-15zM8.500 10.500V7a3.500 3.500 0 017 0v3.500"/>', sun: '<path d="M4 11l8-7 8 7M6 9.5V20h4.5v-5h3v5H18V9.5"/>',
         board: '<rect x="3.5" y="4" width="4.6" height="16" rx="1.3"/><rect x="9.8" y="4" width="4.6" height="11" rx="1.3"/><rect x="16.1" y="4" width="4.6" height="7" rx="1.3"/>',
         users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.8 20c.4-3.8 2.9-6 6.2-6s5.800 2.200 6.200 6M16 5a3.300 3.300 0 010 6.300M17.500 14.300c2.200.6 3.500 2.600 3.700 5.700"/>',
         box: '<path d="M20 7.500l-8-4-8 4m16 0l-8 4m8-4v9l-8 4m0-9l-8-4m8 4v9m-8-13v9l8 4"/>',
@@ -14032,10 +14109,10 @@ notify pgrst, 'reload schema';`;
         car: '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M6 16v2M18 16v2"/>', eye: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>'
       };
       const v2Ic = (n) => `<svg fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${V2_ICONS[n] || ''}</svg>`;
-      const v2Plate = (o, cls = '') => `<span class="plate ${cls}">${escapeHTML((o.vehicle?.plate || 'SIN PLACA').toUpperCase())}</span>`;
+      const v2Plate = (o, cls = '') => isSale(o) ? '<span class="tag">Mostrador</span>' : `<span class="plate ${cls}">${escapeHTML((o.vehicle?.plate || 'SIN PLACA').toUpperCase())}</span>`;
       const v2St = (s) => `<span class="st" style="--c:${V2_STAGE[s]?.c || '#8A97AB'}">${escapeHTML(s)}</span>`;
       const v2Name = (o) => (o.client?.name || '').trim() || 'Cliente sin registrar';
-      const v2Veh = (o) => [o.vehicle?.brandLine, o.vehicle?.year].filter(Boolean).join(' ') || 'Vehículo sin definir';
+      const v2Veh = (o) => isSale(o) ? 'Venta de mostrador' : [o.vehicle?.brandLine, o.vehicle?.year].filter(Boolean).join(' ') || 'Vehículo sin definir';
       function v2Days(iso) { return isValidISO(iso) ? Math.max(0, Math.round((dateFromISO(todayISO()) - dateFromISO(iso)) / 864e5)) : 0; }
       function v2Ago(n) { return n <= 0 ? 'hoy' : n === 1 ? 'ayer' : `hace ${n} días`; }
       function v2Plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
@@ -14134,7 +14211,7 @@ notify pgrst, 'reload schema';`;
 
       /* ---------- Navegación ---------- */
       function v2SetActive(id) {
-        if (!state.orders.some(o => o.id === id)) return;
+        if (!state.orders.some(o => o.id === id && !isSale(o))) return;
         state.activeOrderId = id;
       }
       function v2ShowOrder(tab) {
@@ -14144,8 +14221,9 @@ notify pgrst, 'reload schema';`;
         v2.menu = false;
         v2Go('orden');
       }
-      function v2OpenOrder(id, tab) { v2SetActive(id); persistLocal(); v2ShowOrder(tab || (isQuoteApproved(getActiveOrder()) ? 'os' : 'quote')); }
+      function v2OpenOrder(id, tab) { if (isSale(state.orders.find(o => o.id === id))) { msShowSale(id); return; } v2SetActive(id); persistLocal(); v2ShowOrder(tab || (isQuoteApproved(getActiveOrder()) ? 'os' : 'quote')); }
       function v2ClosePanels(except) {
+        msCloseSale();
         v2.quiet = true;
         if (invUI.open && except !== 'inventario') { invUI.returnFocus = null; closeInventoryPanel(); }
         if (cajaUI.open && except !== 'caja') { cajaUI.returnFocus = null; closeCajaPanel(); }
@@ -14206,6 +14284,7 @@ notify pgrst, 'reload schema';`;
         if (view === 'orden' && id) {
           const oid = decodeURIComponent(id);
           if (!state.orders.some(o => o.id === oid)) { v2Go('ordenes', { push }); return; }
+          if (isSale(state.orders.find(o => o.id === oid))) { v2Go('mostrador', { push }); msShowSale(oid); return; }
           v2SetActive(oid);
           const ord = getActiveOrder();
           if (state.activeTab === 'os' || state.activeTab === 'quote') state.activeTab = isQuoteApproved(ord) ? 'os' : 'quote';
@@ -14217,11 +14296,13 @@ notify pgrst, 'reload schema';`;
         else if (v2.base === 'ordenes') v2RenderOrders();
         else if (v2.base === 'orden') renderActiveOrderShell();
         else if (v2.base === 'clientes') v2RenderClients();
+        else if (v2.base === 'mostrador') msRender();
       }
       function v2UpdateLockState() {
         const b = document.getElementById('v2LockState');
         if (b) b.hidden = !admin.unlocked;
         if (v2.ready && v2.view === 'hoy') v2RenderHoy();
+        if (v2.ready && v2.view === 'mostrador') msRenderList();
       }
 
       /* ---------- Hoy: qué atender primero ---------- */
@@ -14277,7 +14358,7 @@ notify pgrst, 'reload schema';`;
                       <div class="min-w-0"><b class="truncate">${escapeHTML(t.title)}</b><small title="${escapeHTML(t.sub)}">${escapeHTML(t.sub)}</small></div>
                       <button type="button" class="vb ${gi === 0 ? 'vb-p' : 'vb-g'}" data-v2="step" data-step="${t.step.id}" data-id="${t.o.id}">${t.step.label}</button></div>`).join('')}
                   ${g.list.length > 6 ? `<button type="button" class="vb vb-t m-2" data-v2="nav" data-view="ordenes">Ver ${g.list.length - 6} más en Órdenes</button>` : ''}
-                  ${gi === 0 && owing && !admin.unlocked ? `<div class="task" data-v2="nav" data-view="caja"><span class="tag mag">${owing}</span><div><b>Órdenes entregadas con saldo por cobrar</b><small>El detalle de la cartera lo ve el administrador en Caja.</small></div><button type="button" class="vb vb-g">Ir a Caja</button></div>` : ''}
+                  ${gi === 0 && owing && !admin.unlocked ? `<div class="task" data-v2="nav" data-view="caja"><span class="tag mag">${owing}</span><div><b>Entregas con saldo por cobrar</b><small>El detalle de la cartera lo ve el administrador en Caja.</small></div><button type="button" class="vb vb-g">Ir a Caja</button></div>` : ''}
                 </div></div>` : '').join('')}
               ${total || owing ? '' : `<div class="vc v2-empty">Cuando llegue un vehículo, crea la cotización y aparecerá aquí con su siguiente paso.<br><button type="button" class="vb vb-p mt-3" data-v2="nueva">Nueva cotización</button></div>`}
             </div>
@@ -14300,13 +14381,13 @@ notify pgrst, 'reload schema';`;
         const b = cajaBalances();
         const rec = cajaReceivables().filter(x => x.pending >= 1);
         const k = (l, v, s) => `<div class="kpi"><span>${l}</span><b class="tnum">${formatCOP(v)}</b><small>${s}</small></div>`;
-        return `<div class="vc kpis mb-4">${k('Ventas del mes', r.billed, v2Plural(r.sold.length, 'orden entregada', 'órdenes entregadas'))}${k('Cobrado en el mes', r.collected, 'entró a caja, banco y link')}${k('Por cobrar', rec.reduce((s, x) => s + x.pending, 0), v2Plural(rec.length, 'orden con saldo', 'órdenes con saldo'))}${k('Disponible hoy', ['efectivo', 'banco', 'pasarela'].reduce((s, a) => s + (b.get(a) || 0), 0), 'efectivo, banco y link')}</div>`;
+        return `<div class="vc kpis mb-4">${k('Ventas del mes', r.billed, salesCountText(r.sold))}${k('Cobrado en el mes', r.collected, 'entró a caja, banco y link')}${k('Por cobrar', rec.reduce((s, x) => s + x.pending, 0), v2Plural(rec.length, 'cuenta con saldo', 'cuentas con saldo'))}${k('Disponible hoy', ['efectivo', 'banco', 'pasarela'].reduce((s, a) => s + (b.get(a) || 0), 0), 'efectivo, banco y link')}</div>`;
       }
 
       /* ---------- Órdenes: tablero y lista ---------- */
       function v2FilteredOrders(useStatus = true) {
         const q = invFoldText(v2.q);
-        return state.orders.filter(o => {
+        return svcOrders().filter(o => {
           if (useStatus && v2.status !== 'ALL' && o.status !== v2.status) return false;
           if (!q) return true;
           const hay = invFoldText([o.orderNumber, o.quoteNumber, o.vehicle?.plate, o.vehicle?.brandLine, o.client?.name, o.client?.phone].join(' '));
@@ -14342,7 +14423,7 @@ notify pgrst, 'reload schema';`;
         const val = { fecha: r => r.o.dateIn || '', total: r => r.t, cliente: r => v2Name(r.o).toLowerCase(), estado: r => STATUS_LIST.indexOf(r.o.status) }[v2.sort];
         rows.sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * v2.dir; });
         const th = (k, l, cls = '') => `<th class="${cls}"><button type="button" data-v2="sort" data-k="${k}">${l}${v2.sort === k ? (v2.dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
-        box.innerHTML = `<div class="chips mb-3">${['ALL', ...STATUS_LIST].map(s => `<button type="button" class="chip ${v2.status === s ? 'on' : ''}" data-v2="filter" data-status="${s}">${s === 'ALL' ? 'Todas' : s} ${s === 'ALL' ? state.orders.length : state.orders.filter(o => o.status === s).length}</button>`).join('')}</div>
+        box.innerHTML = `<div class="chips mb-3">${['ALL', ...STATUS_LIST].map(s => `<button type="button" class="chip ${v2.status === s ? 'on' : ''}" data-v2="filter" data-status="${s}">${s === 'ALL' ? 'Todas' : s} ${s === 'ALL' ? svcOrders().length : svcOrders().filter(o => o.status === s).length}</button>`).join('')}</div>
           <div class="vc overflow-x-auto"><table class="vt" style="min-width:860px"><thead><tr><th>Placa</th><th>Número</th>${th('cliente', 'Cliente')}${th('estado', 'Etapa')}${th('fecha', 'Ingreso')}${th('total', 'Total', 'num')}<th>Siguiente paso</th></tr></thead><tbody>
           ${rows.slice(0, v2.limit).map(({ o, t }) => { const st = v2NextStep(o, pays); return `<tr class="lnk" data-v2="open" data-id="${o.id}"><td>${v2Plate(o)}</td><td class="font-semibold whitespace-nowrap">${escapeHTML(o.orderNumber)}</td><td><div class="font-semibold text-[#13294B]">${escapeHTML(v2Name(o))}</div><div class="text-xs text-[#5B6780]">${escapeHTML(v2Veh(o))}</div></td><td>${v2St(o.status)}</td><td class="whitespace-nowrap tnum">${formatDateES(o.dateIn)}</td><td class="num font-bold tnum">${formatCOP(t)}</td><td><button type="button" class="vb vb-g" data-v2="step" data-step="${st.id}" data-id="${o.id}">${st.label}</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="v2-empty">Ninguna orden coincide con el filtro.</td></tr>'}
           </tbody></table></div>${rows.length > v2.limit ? `<button type="button" class="vb vb-g mt-3" data-v2="more">Mostrar más (${rows.length - v2.limit})</button>` : ''}`;
@@ -14544,22 +14625,24 @@ notify pgrst, 'reload schema';`;
       /* ---------- Clientes y vehículos (se arman desde las órdenes) ---------- */
       function v2Clients() {
         const map = new Map();
-        [...state.orders].sort((a, b) => String(b.dateIn || '').localeCompare(String(a.dateIn || ''))).forEach(o => {
+        [...svcOrders(), ...state.orders.filter(o => isSale(o) && !isVoidSale(o))].sort((a, b) => String(b.dateIn || '').localeCompare(String(a.dateIn || ''))).forEach(o => {
           const c = o.client || {};
           const key = normalizeLookupKey(c.docId) || cleanPhoneCO(c.phone) || normalizeLookupKey(c.name);
           if (!key) return;
           let g = map.get(key);
-          if (!g) { g = { key, name: '', docId: '', phone: '', email: '', address: '', orders: [], vehicles: new Map(), last: '' }; map.set(key, g); }
+          if (!g) { g = { key, name: '', docId: '', phone: '', email: '', address: '', orders: [], sales: [], vehicles: new Map(), last: '', lastSvc: '' }; map.set(key, g); }
           ['name', 'docId', 'phone', 'email', 'address'].forEach(f => { if (!g[f] && c[f]) g[f] = c[f]; });
-          g.orders.push(o);
           const visit = o.closedAt || o.dateIn || '';
           if (visit > g.last) g.last = visit;
+          if (isSale(o)) { g.sales.push(o); return; }
+          g.orders.push(o);
+          if (visit > g.lastSvc) g.lastSvc = visit;
           const p = normalizeLookupKey(o.vehicle?.plate) || normalizeLookupKey(o.vehicle?.brandLine);
           if (p && !g.vehicles.has(p)) g.vehicles.set(p, { v: o.vehicle, orders: [], src: o });
           if (p) g.vehicles.get(p).orders.push(o);
         });
         return [...map.values()].map(g => ({ ...g, vehicles: [...g.vehicles.values()],
-          contact: v2Days(g.last) > V2_CALL_AFTER_DAYS && g.orders.every(o => o.status === 'Entregada') }));
+          contact: g.orders.length > 0 && v2Days(g.lastSvc) > V2_CALL_AFTER_DAYS && g.orders.every(o => o.status === 'Entregada') }));
       }
       function v2RenderClients() {
         const root = document.getElementById('v2Clientes');
@@ -14575,16 +14658,17 @@ notify pgrst, 'reload schema';`;
         const list = all.filter(c => (v2.cli.filter !== 'contactar' || c.contact) && (!q || q.split(' ').every(t => invFoldText([c.name, c.docId, c.phone, ...c.vehicles.map(x => `${x.v.plate} ${x.v.brandLine}`)].join(' ')).includes(t))));
         if (v2.cli.filter === 'contactar') list.sort((a, b) => a.last.localeCompare(b.last));
         if (!list.some(c => c.key === v2.cli.sel)) v2.cli.sel = list[0]?.key || '';
-        document.getElementById('v2CliList').innerHTML = list.slice(0, 200).map(c => `<button type="button" class="cl ${c.key === v2.cli.sel ? 'on' : ''}" data-v2="cli" data-key="${escapeHTML(c.key)}"><b>${escapeHTML(c.name || 'Sin nombre')}</b><span class="plate" style="font-size:11px;min-width:0;padding:4px 6px">${escapeHTML((c.vehicles[0]?.v.plate || 'S/P').toUpperCase())}</span><small>${escapeHTML(c.vehicles.length > 1 ? v2Plural(c.vehicles.length, 'vehículo', 'vehículos') : c.vehicles[0]?.v.brandLine || '')}</small><small>${v2Ago(v2Days(c.last))}</small></button>`).join('') || '<div class="v2-empty">No hay clientes con ese filtro.</div>';
+        document.getElementById('v2CliList').innerHTML = list.slice(0, 200).map(c => `<button type="button" class="cl ${c.key === v2.cli.sel ? 'on' : ''}" data-v2="cli" data-key="${escapeHTML(c.key)}"><b>${escapeHTML(c.name || 'Sin nombre')}</b><span class="plate" style="font-size:11px;min-width:0;padding:4px 6px">${escapeHTML((c.vehicles[0]?.v.plate || (c.orders.length ? 'S/P' : 'MOSTRADOR')).toUpperCase())}</span><small>${escapeHTML(c.vehicles.length > 1 ? v2Plural(c.vehicles.length, 'vehículo', 'vehículos') : c.vehicles[0]?.v.brandLine || '')}</small><small>${v2Ago(v2Days(c.last))}</small></button>`).join('') || '<div class="v2-empty">No hay clientes con ese filtro.</div>';
         const c = list.find(x => x.key === v2.cli.sel);
         const det = document.getElementById('v2CliDet');
         if (!c) { det.innerHTML = '<div class="vc v2-empty">Elige un cliente para ver su historial.</div>'; return; }
-        const done = c.orders.filter(o => o.status === 'Entregada');
+        const done = [...c.orders.filter(o => o.status === 'Entregada'), ...c.sales];
         det.innerHTML = `<div class="space-y-4"><div class="vc"><div class="ord-top"><div class="min-w-0"><h1>${escapeHTML(c.name || 'Sin nombre')}</h1><p class="who">${escapeHTML([c.docId && `CC/NIT ${c.docId}`, c.phone, c.email].filter(Boolean).join(' · ') || 'Sin datos de contacto')}</p></div><div class="r">${cleanPhoneCO(c.phone) ? `<button type="button" class="vb ${c.contact ? 'vb-p' : 'vb-g'}" data-v2="cli-wa">${v2Ic('wa')}${c.contact ? 'Invitar a mantenimiento' : 'Escribir'}</button>` : ''}</div></div>
-            <div class="kpis border-t border-[#E1E7EF]" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><span>Visitas</span><b>${c.orders.length}</b></div><div class="kpi" style="border-left:1px solid var(--line);border-top:0"><span>Ha invertido</span><b class="tnum">${formatCOP(done.reduce((s, o) => s + computeOrderFinancials(o).grandTotalSale, 0))}</b></div><div class="kpi" style="border-left:1px solid var(--line);border-top:0"><span>Última visita</span><b>${formatDateES(c.last)}</b></div></div></div>
+            <div class="kpis border-t border-[#E1E7EF]" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><span>Visitas</span><b>${c.orders.length + c.sales.length}</b></div><div class="kpi" style="border-left:1px solid var(--line);border-top:0"><span>Ha invertido</span><b class="tnum">${formatCOP(done.reduce((s, o) => s + computeOrderFinancials(o).grandTotalSale, 0))}</b></div><div class="kpi" style="border-left:1px solid var(--line);border-top:0"><span>Última visita</span><b>${formatDateES(c.last)}</b></div></div></div>
           ${c.vehicles.map((x, i) => { const r = x.orders.find(o => o.status === 'Entregada')?.report?.recommendations; const rec = r ? [r.priority1, r.priority2].filter(t => String(t || '').trim()).join(' ') : ''; return `<div class="vc overflow-hidden"><div class="vc-h"><span class="plate">${escapeHTML((x.v.plate || 'S/P').toUpperCase())}</span><h3>${escapeHTML([x.v.brandLine, x.v.year].filter(Boolean).join(' ') || 'Vehículo')}</h3><span class="sub">${escapeHTML(x.v.mileage || '')}</span><div class="r"><button type="button" class="vb vb-n" data-v2="quote-for" data-i="${i}">${v2Ic('plus')}Cotizar este vehículo</button></div></div>
             ${rec ? `<div class="px-4 py-2.5 text-[13px] border-b border-[#EEF2F6]" style="background:var(--warn-s);color:var(--warn)"><b>Quedó recomendado:</b> ${escapeHTML(rec)}</div>` : ''}
-            <table class="vt"><tbody>${x.orders.map(o => { const f = computeOrderFinancials(o); return `<tr class="lnk" data-v2="open" data-id="${o.id}"><td class="whitespace-nowrap tnum" style="width:100px">${formatDateES(o.closedAt || o.dateIn)}</td><td><div class="font-semibold text-[#13294B]">${escapeHTML(f.activeLabor.map(l => l.description).join(', ') || o.vehicle?.reason || 'Sin trabajos')}</div><div class="text-xs text-[#5B6780]">${escapeHTML(o.orderNumber)}</div></td><td class="whitespace-nowrap">${v2St(o.status)}</td><td class="num font-bold tnum whitespace-nowrap">${formatCOP(f.grandTotalSale)}</td></tr>`; }).join('')}</tbody></table></div>`; }).join('')}</div>`;
+            <table class="vt"><tbody>${x.orders.map(o => { const f = computeOrderFinancials(o); return `<tr class="lnk" data-v2="open" data-id="${o.id}"><td class="whitespace-nowrap tnum" style="width:100px">${formatDateES(o.closedAt || o.dateIn)}</td><td><div class="font-semibold text-[#13294B]">${escapeHTML(f.activeLabor.map(l => l.description).join(', ') || o.vehicle?.reason || 'Sin trabajos')}</div><div class="text-xs text-[#5B6780]">${escapeHTML(o.orderNumber)}</div></td><td class="whitespace-nowrap">${v2St(o.status)}</td><td class="num font-bold tnum whitespace-nowrap">${formatCOP(f.grandTotalSale)}</td></tr>`; }).join('')}</tbody></table></div>`; }).join('')}
+          ${c.sales.length ? `<div class="vc overflow-hidden"><div class="vc-h"><h3>Compras en mostrador</h3><span class="sub">${c.sales.length}</span></div>${c.sales.map(o => msRowHTML(o)).join('')}</div>` : ''}</div>`;
       }
       // Cotización nueva con los datos del cliente y del vehículo ya puestos; con "copy" también trae los trabajos
       function v2NewQuoteFrom(src, copy = false) {
@@ -14617,13 +14701,14 @@ notify pgrst, 'reload schema';`;
         };
         const search = () => {
           const q = invFoldText(input.value), hit = (s) => q.split(' ').every(t => invFoldText(s).includes(t));
-          const acts = [['Nueva cotización', 'plus', handleCreateNewOrder], ['Registrar cobro', 'cash', () => v2Charge(null)], ['Registrar pago o gasto', 'cash', () => openCajaPanel({ kind: 'egreso', operator: !admin.unlocked })], ['Ir a Hoy', 'sun', () => v2Go('hoy')], ['Ir a Órdenes', 'board', () => v2Go('ordenes')], ['Ir a Clientes', 'users', () => v2Go('clientes')], ['Ir a Inventario', 'box', () => v2Go('inventario')], ['Ir a Caja', 'cash', () => v2Go('caja')], ['Ir a Proveedores', 'truck', () => v2Go('proveedores')], ['Ir al Panel del negocio', 'chart', () => v2Go('panel')]]
+          const acts = [['Nueva cotización', 'plus', handleCreateNewOrder], ['Nueva venta de mostrador', 'bag', () => { v2Go('mostrador'); document.getElementById('msFind')?.focus(); }], ['Registrar cobro', 'cash', () => v2Charge(null)], ['Registrar pago o gasto', 'cash', () => openCajaPanel({ kind: 'egreso', operator: !admin.unlocked })], ['Ir a Hoy', 'sun', () => v2Go('hoy')], ['Ir a Órdenes', 'board', () => v2Go('ordenes')], ['Ir a Clientes', 'users', () => v2Go('clientes')], ['Ir a Inventario', 'box', () => v2Go('inventario')], ['Ir a Caja', 'cash', () => v2Go('caja')], ['Ir a Proveedores', 'truck', () => v2Go('proveedores')], ['Ir al Panel del negocio', 'chart', () => v2Go('panel')]]
             .filter(a => !q || hit(a[0])).map(([t, ic, run2]) => ({ g: 'Acciones', t, ic, run: run2 }));
-          const orders = q ? state.orders.filter(o => hit([o.orderNumber, o.quoteNumber, o.vehicle?.plate, o.vehicle?.brandLine, o.client?.name, o.client?.phone].join(' '))).slice(0, 6).map(o => ({ g: 'Órdenes', t: `${v2Name(o)} · ${v2Veh(o)}`, s: `${o.orderNumber} · ${o.status}`, e: formatCOP(computeOrderFinancials(o).grandTotalSale), lead: v2Plate(o), run: () => v2OpenOrder(o.id) })) : [];
-          const clients = q ? v2Clients().filter(c => hit([c.name, c.docId, c.phone, ...c.vehicles.map(x => x.v.plate)].join(' '))).slice(0, 4).map(c => ({ g: 'Clientes', ic: 'users', t: c.name || 'Sin nombre', s: c.phone, e: v2Plural(c.orders.length, 'visita', 'visitas'), run: () => { v2.cli = { q: '', filter: 'todos', sel: c.key }; v2Go('clientes'); } })) : [];
+          const sales = q ? state.orders.filter(o => isSale(o) && hit([o.orderNumber, o.client?.name, o.client?.phone, ...o.quote.parts.map(p => p.description)].join(' '))).slice(-4).reverse().map(o => ({ g: 'Ventas de mostrador', ic: 'bag', t: `${o.orderNumber} · ${saleClientText(o)}`, s: msItemsText(o), e: formatCOP(computeOrderFinancials(o).grandTotalSale), run: () => msShowSale(o.id) })) : [];
+          const orders = q ? svcOrders().filter(o => hit([o.orderNumber, o.quoteNumber, o.vehicle?.plate, o.vehicle?.brandLine, o.client?.name, o.client?.phone].join(' '))).slice(0, 6).map(o => ({ g: 'Órdenes', t: `${v2Name(o)} · ${v2Veh(o)}`, s: `${o.orderNumber} · ${o.status}`, e: formatCOP(computeOrderFinancials(o).grandTotalSale), lead: v2Plate(o), run: () => v2OpenOrder(o.id) })) : [];
+          const clients = q ? v2Clients().filter(c => hit([c.name, c.docId, c.phone, ...c.vehicles.map(x => x.v.plate)].join(' '))).slice(0, 4).map(c => ({ g: 'Clientes', ic: 'users', t: c.name || 'Sin nombre', s: c.phone, e: v2Plural(c.orders.length + c.sales.length, 'visita', 'visitas'), run: () => { v2.cli = { q: '', filter: 'todos', sel: c.key }; v2Go('clientes'); } })) : [];
           const parts = q.length >= 2 ? invSearchItems(input.value, 5).map(r => ({ g: 'Bodega', ic: 'box', t: r.item.name, s: r.item.code, e: r.stock > 0 ? `${invFmtQty(r.stock)} en bodega` : 'Agotado', run: () => openInventoryPanel({ code: r.item.code }) })) : [];
           const pos = q ? poAll().filter(({ po }) => hit(`${po.number} ${po.supplier.name}`)).slice(-5).reverse().map(({ o, po }) => ({ g: 'Órdenes de compra', ic: 'doc', t: `${po.number} · ${po.supplier.name}`, s: `${o.orderNumber} · ${poStatus(o, po).label}`, e: formatCOP(po.total), run: () => v2OpenOrder(o.id, 'req') })) : [];
-          v2.pal.items = q ? [...orders, ...pos, ...clients, ...parts, ...acts] : acts;
+          v2.pal.items = q ? [...orders, ...sales, ...pos, ...clients, ...parts, ...acts] : acts;
           v2.pal.i = 0;
           paint();
         };
@@ -14640,10 +14725,295 @@ notify pgrst, 'reload schema';`;
         input.focus();
       }
 
+      /* =========================================================================
+         VENTAS DE MOSTRADOR: accesorios y repuestos que se llevan sin abrir orden de servicio.
+         La venta descuenta bodega (requisition.items), registra el cobro en Caja y cuenta en los informes.
+         ========================================================================= */
+      const msUI = { draft: null, range: 'hoy', q: '', limit: 40, more: false };
+      function msDraft() {
+        if (!msUI.draft) msUI.draft = { lines: [], name: '', docId: '', phone: '', email: '', address: '', by: DEFAULT_ATTENDED_BY, date: '', method: '', ref: '', cash: 0 };
+        return msUI.draft;
+      }
+      const msTotal = (d) => Math.round(d.lines.reduce((s, l) => s + l.qty * l.price, 0));
+      function msItemsText(o) { return o.quote.parts.map(p => `${invFmtQty(parseNum(p.qty))} × ${p.description}`).join(', '); }
+      // Lo que impide vender la línea (stop) o solo conviene mirar
+      function msLineIssue(l, snap) {
+        const item = l.invCode ? invFindItem(l.invCode) : null;
+        if (l.invCode && !item) return { stop: true, text: 'Este artículo ya no está en el inventario.' };
+        if (!String(l.name).trim()) return { stop: true, text: 'Escribe qué artículo es.' };
+        if (!(l.qty > 0)) return { stop: true, text: 'Escribe la cantidad.' };
+        if (item && l.qty > invStockOf(item.code, snap)) { const s = Math.max(0, invStockOf(item.code, snap)); return { stop: true, text: s > 0 ? `En bodega solo hay ${invFmtQty(s)}.` : 'Agotado en bodega.' }; }
+        if (!(l.price > 0)) return { stop: true, text: 'Falta el precio de venta.' };
+        const cost = item ? item.cost : l.cost;
+        if (cost > 0 && l.price < cost) return { text: 'El precio está por debajo del costo.' };
+        if (!item && !(l.cost > 0)) return { text: 'Sin costo, la utilidad de esta venta se verá más alta de lo real.' };
+        return null;
+      }
+      function msRender(force = false) {
+        const root = document.getElementById('v2Mostrador');
+        if (!root) return;
+        const ae = document.activeElement, form = document.getElementById('msForm');
+        if (!force && form?.contains(ae) && /^(INPUT|SELECT)$/.test(ae.tagName)) { msRenderList(); msSync(); return; } // no se pierde lo que se está escribiendo
+        const d = msDraft();
+        const inp = (k, label, attrs = '') => `<div><label class="vl" for="ms_${k}">${label}</label><input id="ms_${k}" class="vi" data-ms="${k}" value="${escapeHTML(d[k])}" autocomplete="off" ${attrs} /></div>`;
+        const line = (l) => `<div class="ms-l" data-ms-line="${l.id}">
+          <div class="nm">${l.invCode ? `<b>${escapeHTML(l.name)}</b><small>${escapeHTML(l.invCode)}</small>` : `<input class="vi" data-ms="l-name" value="${escapeHTML(l.name)}" placeholder="Qué artículo es" aria-label="Artículo" autocomplete="off" />`}</div>
+          <div class="ms-q"><button type="button" data-v2="ms-qty" data-n="-1" aria-label="Quitar uno">−</button><input data-ms="l-qty" type="text" inputmode="decimal" value="${escapeHTML(String(l.qty || '').replace('.', ','))}" aria-label="Cantidad" autocomplete="off" /><button type="button" data-v2="ms-qty" data-n="1" aria-label="Agregar uno">+</button></div>
+          <div><input class="vi tnum" style="text-align:right" data-ms="l-price" data-money type="text" inputmode="numeric" value="${moneyInputValue(l.price)}" placeholder="Precio" aria-label="Precio unitario con IVA" autocomplete="off" /></div>
+          <div class="tt tnum" data-ms-tt></div><button type="button" class="x" data-v2="ms-del" aria-label="Quitar artículo">✕</button>${l.invCode ? '' : `<div class="ex">${[['l-cost', 'Costo unitario', 'data-money inputmode="numeric"', moneyInputValue(l.cost)], ['l-supplier', 'Proveedor (opcional)', 'list="msSuppliers"', l.supplier], ['l-invoice', 'Factura de compra (opcional)', '', l.invoice]].map(([k, lb, at, v]) => `<label><small>${lb}</small><input class="vi" type="text" data-ms="${k}" ${at} value="${escapeHTML(String(v || ''))}" autocomplete="off" /></label>`).join('')}</div>`}<div class="is" data-ms-is></div></div>`;
+        const pay = [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['link', 'Link de pagos'], ['pendiente', 'Queda debiendo']];
+        root.innerHTML = `<div class="v2-h"><div><h1>Mostrador</h1><p>Ventas de accesorios y repuestos sin abrir una orden de servicio.</p></div></div>
+          <div class="ms-grid"><div class="vc" id="msForm"><div class="vc-h"><h2>Nueva venta</h2><div class="r">${d.lines.length ? '<button type="button" class="vb vb-t" data-v2="ms-clear">Vaciar</button>' : ''}</div></div>
+            <div class="vc-b"><label class="vl" for="msFind">Agregar artículo del inventario</label><input id="msFind" class="vi" style="height:42px;font-size:14.5px" type="text" placeholder="Escribe el nombre o el código" />
+              <button type="button" class="vb vb-t mt-2" style="padding-inline:0" data-v2="ms-free">${v2Ic('plus')}Agregar uno que no está en inventario</button></div>
+            ${d.lines.length ? `<div class="ms-l h"><span>Artículo</span><span style="text-align:center">Cantidad</span><span style="text-align:right">Precio con IVA</span><span style="text-align:right">Total</span><span></span></div>${d.lines.map(line).join('')}
+            <div class="ms-sec"><div class="ms-f">${inp('name', 'Cliente (opcional)', 'list="msNames"')}${inp('docId', 'Cédula o NIT', 'list="msDocs"')}${inp('phone', 'Teléfono', 'type="tel"')}
+              <div><label class="vl" for="ms_by">Atendió</label><select id="ms_by" class="vi" data-ms="by">${ATTENDED_BY_OPTIONS.map(x => `<option ${x === d.by ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+              <datalist id="msSuppliers">${getSupplierDirectory().map(x => `<option value="${escapeHTML(x.name)}"></option>`).join('')}</datalist>
+              <datalist id="msNames">${v2Clients().filter(c => c.name).slice(0, 400).map(c => `<option value="${escapeHTML(c.name)}">${escapeHTML([c.docId, c.phone].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
+              <datalist id="msDocs">${v2Clients().filter(c => c.docId).slice(0, 400).map(c => `<option value="${escapeHTML(c.docId)}">${escapeHTML(c.name)}</option>`).join('')}</datalist></div>
+            <details class="ms-sec" id="msMore" ${msUI.more ? 'open' : ''}><summary>Correo, dirección y fecha de la venta</summary><div class="ms-f mt-3">${inp('email', 'Correo', 'type="email"')}${inp('address', 'Dirección')}
+              <div><label class="vl" for="ms_date">Fecha</label><input id="ms_date" class="vi" type="date" data-ms="date" max="${todayISO()}" value="${escapeHTML(d.date || todayISO())}" /></div></div></details>
+            <div class="ms-sec"><span class="vl">¿Cómo paga?</span><div class="ms-pay" role="group" aria-label="Forma de pago">${pay.map(([k, l]) => `<button type="button" class="${d.method === k ? 'on' : ''}" aria-pressed="${d.method === k}" data-v2="ms-pay" data-m="${k}">${l}</button>`).join('')}</div>
+              ${d.method === 'efectivo' ? `<div class="ms-f mt-3"><div><label class="vl" for="ms_cash">Recibes (opcional)</label><input id="ms_cash" class="vi tnum" data-ms="cash" data-money type="text" inputmode="numeric" value="${moneyInputValue(d.cash)}" placeholder="Valor recibido" autocomplete="off" /></div><div style="align-self:end;padding-bottom:8px;font-size:14px;color:var(--navy)" id="msChange"></div></div>`
+                : d.method === 'pendiente' ? '<p class="mt-3" style="font-size:12.5px;color:var(--mut)">Queda en Caja, en Por cobrar, a nombre del cliente. Escribe su nombre.</p>'
+                : d.method ? `<div class="ms-f mt-3">${inp('ref', 'Número de comprobante (opcional)')}</div>` : ''}</div>
+            <div class="ms-tot"><div class="n">Total con IVA<b class="tnum" id="msTotal"></b><span id="msIva"></span></div><button type="button" class="vb vb-p vb-l" data-v2="ms-save" id="msSave"></button></div>`
+              : '<div class="v2-empty" style="border-top:1px solid var(--line)">Agrega el primer artículo para empezar la venta.</div>'}</div>
+          <div class="vc overflow-hidden" id="msList"></div></div>`;
+        const find = document.getElementById('msFind');
+        invAttachQuotePicker(find, msAddItem, { sale: true });
+        document.getElementById('msMore')?.addEventListener('toggle', (e) => { msUI.more = e.target.open; });
+        msSync();
+        msRenderList();
+      }
+      // Totales, cambio y avisos en vivo, sin volver a pintar los campos
+      function msSync() {
+        const d = msDraft(), snap = invComputeSnapshot(), total = msTotal(d);
+        d.lines.forEach(l => {
+          const el = document.querySelector(`[data-ms-line="${l.id}"]`);
+          if (!el) return;
+          const is = msLineIssue(l, snap), box = el.querySelector('[data-ms-is]');
+          el.querySelector('[data-ms-tt]').textContent = formatCOP(Math.round(l.qty * l.price));
+          box.textContent = is?.text || '';
+          box.classList.toggle('w', Boolean(is && !is.stop));
+        });
+        const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+        set('msTotal', formatCOP(total));
+        set('msIva', `Incluye ${formatCOP(total - Math.round(total / (1 + IVA_RATE)))} de IVA`);
+        set('msSave', d.method === 'pendiente' ? 'Registrar venta sin cobrar' : 'Cobrar y registrar');
+        const ch = document.getElementById('msChange');
+        if (ch) ch.innerHTML = !d.cash ? '' : d.cash >= total ? `Cambio: <b class="tnum">${formatCOP(d.cash - total)}</b>` : `<span style="color:var(--bad)">Faltan ${formatCOP(total - d.cash)}</span>`;
+      }
+      function msAddItem(item) {
+        const d = msDraft(), had = d.lines.find(l => l.invCode === item.code);
+        if (had) had.qty = Math.round((had.qty + 1) * 100) / 100;
+        else d.lines.push({ id: invNewId('l'), invCode: item.code, name: item.name, qty: 1, price: invQuotePriceOf(item), cost: 0 });
+        msRender(true);
+        document.getElementById('msFind')?.focus();
+      }
+      function msInput(el) {
+        const d = msDraft(), k = el.dataset.ms;
+        if (k === 'q') { msUI.q = el.value; msUI.limit = 40; msRenderRows(); return; }
+        if (k.startsWith('l-')) {
+          const l = d.lines.find(x => x.id === el.closest('[data-ms-line]')?.dataset.msLine);
+          if (!l) return;
+          if (k === 'l-name' || k === 'l-supplier' || k === 'l-invoice') l[k.slice(2)] = el.value;
+          else if (k === 'l-qty') l.qty = Math.max(0, parseNum(el.value.replace(',', '.')));
+          else l[k.slice(2)] = parseMoneyInput(el.value);
+        } else d[k] = k === 'cash' ? parseMoneyInput(el.value) : el.value;
+        msSync();
+      }
+      // Al elegir un cliente conocido se completan sus demás datos
+      function msFillClient(by) {
+        const d = msDraft(), v = normalizeLookupKey(d[by]);
+        const hits = v ? v2Clients().filter(c => normalizeLookupKey(c[by]) === v) : [];
+        if (hits.length !== 1) return;
+        ['name', 'docId', 'phone', 'email', 'address'].forEach(f => {
+          if (f === by || String(d[f]).trim()) return;
+          d[f] = hits[0][f] || '';
+          const el = document.getElementById('ms_' + f);
+          if (el) el.value = d[f];
+        });
+      }
+      function msSave() {
+        const d = msDraft(), snap = invComputeSnapshot(), total = msTotal(d);
+        const fail = (msg, sel) => { showToast(msg, 'warning'); const el = sel && document.querySelector(sel); el?.scrollIntoView({ block: 'center' }); el?.focus(); };
+        if (!d.lines.length) return fail('Agrega al menos un artículo.', '#msFind');
+        for (const l of d.lines) {
+          const is = msLineIssue(l, snap);
+          if (is?.stop) return fail(`${String(l.name).trim() || 'Artículo'}: ${is.text}`, `[data-ms-line="${l.id}"] [data-ms="${/precio/.test(is.text) ? 'l-price' : /qué/.test(is.text) ? 'l-name' : 'l-qty'}"]`);
+        }
+        const date = isValidISO(d.date) ? d.date : todayISO(), name = String(d.name).trim();
+        if (date > todayISO()) return fail('La fecha no puede ser futura.', '#ms_date');
+        if (!d.method) return fail('Elige cómo paga el cliente.', '.ms-pay button');
+        if (d.method === 'pendiente' && !name) return fail('Para dejar la venta sin cobrar, escribe el nombre del cliente.', '#ms_name');
+        if (d.method === 'efectivo' && d.cash > 0 && d.cash < total) return fail(`Lo recibido no alcanza: faltan ${formatCOP(total - d.cash)}.`, '#ms_cash');
+
+        const o = createDefaultOrder(nextSequenceFor('VM', state.orders.map(x => x.orderNumber)));
+        const lines = d.lines.map(l => {
+          const item = l.invCode ? invFindItem(l.invCode) : null;
+          return { item, name: item ? item.name : String(l.name).trim(), qty: l.qty, price: l.price, cost: item ? item.cost : l.cost, sup: item ? '' : String(l.supplier || '').trim(), inv: item ? '' : String(l.invoice || '').trim() };
+        });
+        Object.assign(o, { kind: 'mostrador', createdAt: new Date().toISOString(), dateIn: date, approvedAt: date, closedAt: date, status: 'Entregada', approvedTotal: total, attendedBy: d.by });
+        o.client = { name, docId: String(d.docId).trim(), phone: String(d.phone).trim(), email: String(d.email).trim(), address: String(d.address).trim() };
+        o.quote.labor = [];
+        o.quote.parts = lines.map((l, i) => ({ ...createEmptyPartRow(0), id: `vm_${i + 1}`, qty: l.qty, description: l.name, invCode: l.item?.code || '', unitCost: l.cost, unitSale: l.price }));
+        o.requisition = { ...o.requisition, date, requester: d.by, items: lines.map((l, i) => ({
+          id: `vm_${i + 1}`, description: l.name, brandRef: '', qty: l.qty, source: l.item ? INV_OWNERS[l.item.owner].reqSource : 'compra', invCode: l.item?.code || '', invUnitCost: l.item ? l.cost : 0,
+          supplier: l.sup, supplierNit: findSupplierByName(l.sup)?.nit || '', invoiceNumber: l.inv, status: 'Recibido en Taller', cost: Math.round(l.cost * l.qty) })) };
+        state.orders.push(o);
+        saveToStorageImmediate(false, o);
+        if (d.method !== 'pendiente') cajaAddMove({ type: 'ingreso', date, amount: total, method: d.method, orderId: o.id, orderLabel: cajaOrderLabel(o), payee: name, concept: 'Venta de mostrador', ref: String(d.ref).trim() });
+        const change = d.method === 'efectivo' && d.cash > total ? d.cash - total : 0;
+        msUI.draft = null; msUI.more = false;
+        msUI.draft = { ...msDraft(), by: d.by };
+        renderAll();
+        msRender(true);
+        msShowSale(o.id, change ? `Entrega ${formatCOP(change)} de cambio.` : '');
+        showToast(`Venta ${o.orderNumber} registrada por ${formatCOP(total)}${d.method === 'pendiente' ? ', sin cobrar' : ''}.`, 'success');
+      }
+
+      /* ---------- Ventas registradas ---------- */
+      function msSales() {
+        return state.orders.filter(isSale).sort((a, b) => String(b.dateIn).localeCompare(String(a.dateIn)) || String(b.orderNumber).localeCompare(String(a.orderNumber), 'es', { numeric: true }));
+      }
+      function msPayTag(o, st = cajaOrderStatus(o)) {
+        if (isVoidSale(o)) return '<span class="tag">Anulada</span>';
+        if (st.pending >= 1) return `<span class="tag ${st.paid > 0 ? 'warn' : 'bad'}">Debe ${formatCOP(st.pending)}</span>`;
+        return `<span class="tag ok">${escapeHTML([...new Set(st.list.map(m => CAJA_IN_METHODS[m.method]?.short || m.method))].join(' y ') || 'Pagada')}</span>`;
+      }
+      function msRowHTML(o, st) {
+        return `<button type="button" class="ms-r ${isVoidSale(o) ? 'off' : ''}" data-v2="ms-open" data-id="${escapeHTML(o.id)}"><b>${escapeHTML(o.orderNumber)} · ${escapeHTML(saleClientText(o))}</b><b class="tnum">${formatCOP(computeOrderFinancials(o).grandTotalSale)}</b>
+          <small>${o.dateIn === todayISO() ? 'Hoy' : formatDateES(o.dateIn)} · ${escapeHTML(msItemsText(o))}</small><span>${msPayTag(o, st)}</span></button>`;
+      }
+      function msRenderList() {
+        const box = document.getElementById('msList');
+        if (!box) return;
+        if (document.activeElement?.id === 'msQ') { msRenderRows(); return; }
+        box.innerHTML = `<div class="vc-h"><h2>Ventas registradas</h2><div class="r"><div class="seg" role="group" aria-label="Período">${[['hoy', 'Hoy'], ['mes', 'Este mes'], ['todas', 'Todas']].map(([k, l]) => `<button type="button" class="${msUI.range === k ? 'on' : ''}" data-v2="ms-range" data-r="${k}">${l}</button>`).join('')}</div></div></div>
+          <div style="padding:10px 16px"><input id="msQ" class="vi" type="search" data-ms="q" value="${escapeHTML(msUI.q)}" placeholder="Número, cliente o artículo" aria-label="Buscar una venta" /></div><div id="msRows"></div>`;
+        msRenderRows();
+      }
+      function msRenderRows() {
+        const box = document.getElementById('msRows');
+        if (!box) return;
+        const t = todayISO(), q = invFoldText(msUI.q).split(' ').filter(Boolean), pays = cajaPaymentsByOrder();
+        const list = msSales().filter(o => (msUI.range === 'todas' || (msUI.range === 'hoy' ? o.dateIn === t : o.dateIn.slice(0, 7) === t.slice(0, 7)))
+          && q.every(w => invFoldText([o.orderNumber, o.client?.name, o.client?.docId, o.client?.phone, msItemsText(o)].join(' ')).includes(w)));
+        const s = summarizeOrders(list.filter(o => !isVoidSale(o)));
+        // Los totales del negocio son del administrador, igual que en Hoy y en Caja
+        const sum = admin.unlocked && s.count ? `<div class="ms-k"><div>Ventas<b class="tnum">${s.count}</b></div><div>Vendido<b class="tnum">${formatCOP(s.netRevenue * (1 + IVA_RATE))}</b></div><div>Utilidad sin IVA<b class="tnum">${formatCOP(s.grossProfit)}</b></div></div>` : '';
+        box.innerHTML = sum + (list.slice(0, msUI.limit).map(o => msRowHTML(o, cajaOrderStatus(o, pays))).join('') || `<div class="v2-empty" style="border-top:1px solid var(--line)">${q.length ? 'Ninguna venta coincide con la búsqueda.' : msUI.range === 'hoy' ? 'Hoy no se ha vendido nada en mostrador.' : 'No hay ventas de mostrador en este período.'}</div>`)
+          + (list.length > msUI.limit ? `<div class="p-3"><button type="button" class="vb vb-g w-full" data-v2="ms-more">Mostrar más (${list.length - msUI.limit})</button></div>` : '');
+      }
+
+      /* ---------- Detalle, recibo y anulación ---------- */
+      function msCloseSale() { document.getElementById('msModal')?.remove(); }
+      function msShowSale(id, note = '') {
+        msCloseSale();
+        const o = state.orders.find(x => x.id === id);
+        if (!isSale(o)) return;
+        const st = cajaOrderStatus(o), f = computeOrderFinancials(o), c = o.client || {}, off = isVoidSale(o);
+        const el = document.createElement('div');
+        el.id = 'msModal';
+        el.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-labelledby="msTitle">
+          <div class="vc-h"><h2 id="msTitle">Venta ${escapeHTML(o.orderNumber)}</h2><span class="sub">${formatDateES(o.dateIn)} · atendió ${escapeHTML(o.attendedBy || '—')}</span><div class="r">${msPayTag(o, st)}<button type="button" class="vb vb-t" data-v2="ms-close">Cerrar</button></div></div>
+          <div class="bd">${note ? `<div class="sec" style="border:0;background:var(--ok-s);color:var(--ok);font-weight:700;font-size:15px">${escapeHTML(note)}</div>` : ''}
+            ${off ? `<div class="sec" style="border:0;background:var(--bad-s);color:var(--bad);font-size:13px">Anulada el ${formatDateES(o.voidedAt)}. Los artículos volvieron a la bodega y no cuenta en Caja ni en los informes.</div>` : ''}
+            <div style="overflow-x:auto"><table class="vt"><thead><tr><th>Artículo</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>
+              ${f.activeParts.map(p => `<tr><td><span class="font-semibold">${escapeHTML(p.description)}</span><br><span style="font-size:12px;color:var(--mut)">${escapeHTML(p.invCode || 'Fuera de inventario')}</span></td><td class="num tnum">${escapeHTML(invFmtQty(p.qty))}</td><td class="num tnum">${formatCOP(p.unitSale)}</td><td class="num tnum font-semibold">${formatCOP(p.rowTotalSale)}</td></tr>`).join('')}</tbody></table></div>
+            <div class="sec"><div class="bigt"><span>Total con IVA</span><b class="tnum">${formatCOP(st.total)}</b></div>
+              ${st.list.map(m => `<div class="rowline"><span>${formatDateES(m.date)} · ${escapeHTML(CAJA_IN_METHODS[m.method]?.short || m.method)}${m.ref ? ` · ${escapeHTML(m.ref)}` : ''}</span><b class="tnum">${formatCOP(m.amount)}</b></div>`).join('')}
+              ${!off && st.pending >= 1 ? `<div class="rowline"><span>Saldo por cobrar</span><b class="tnum" style="color:var(--bad)">${formatCOP(st.pending)}</b></div>` : ''}
+              ${admin.unlocked && !off ? `<div class="rowline"><span>Utilidad bruta, sin IVA</span><b class="tnum">${formatCOP(orderMetrics(o).grossProfit)}</b></div>` : ''}</div>
+            <div class="sec" style="font-size:13px;color:var(--mut)"><b style="color:var(--ink)">${escapeHTML(saleClientText(o))}</b>${[c.docId && `CC/NIT ${c.docId}`, c.phone, c.email, c.address].filter(Boolean).map(x => `<br>${escapeHTML(x)}`).join('')}</div></div>
+          <div class="po-foot">${off ? '' : `<button type="button" class="vb vb-t" style="margin-right:auto;color:var(--bad)" data-v2="ms-void" data-id="${escapeHTML(o.id)}">Anular venta</button>`}
+            <button type="button" class="vb ${!off && st.pending >= 1 ? 'vb-g' : 'vb-p'}" data-v2="ms-doc" data-id="${escapeHTML(o.id)}">${v2Ic('doc')}Recibo</button>
+            ${!off && st.pending >= 1 ? `<button type="button" class="vb vb-p" data-v2="ms-charge" data-id="${escapeHTML(o.id)}">${v2Ic('cash')}Registrar cobro</button>` : ''}</div></div>`;
+        document.body.appendChild(el);
+        el.addEventListener('click', (e) => { if (e.target === el) msCloseSale(); });
+        el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); msCloseSale(); } });
+        el.querySelector('[data-v2="ms-doc"]').focus();
+      }
+      function msVoid(o) {
+        if (admin.unlocked && adminSessionExpired()) lockAdminPanel(false);
+        if (!admin.unlocked) { showToast('Para anular una venta, entra primero al Panel del negocio con la clave de administrador.', 'warning'); return; }
+        // Si ya se le liquidó al proveedor, el artículo no puede volver a la bodega como si no se debiera
+        const paid = o.requisition.items.find(it => { const i = invFindItem(it.invCode); return i?.owner === 'consignacion' && (invSettledQtyMap(i.supplierNit).get(`ot_${o.id}_${it.id}`) || 0) > 0; });
+        if (paid) { showToast(`${paid.description} ya entró en una liquidación de consignación. Anula primero esa liquidación en Inventario.`, 'warning'); return; }
+        const st = cajaOrderStatus(o);
+        msCloseSale();
+        openConfirmModal(`Anular ${o.orderNumber}`, `Los artículos vuelven a la bodega y la venta deja de contar en los informes.${st.paid > 0 ? ` También se anula en Caja el cobro de ${formatCOP(st.paid)}: devuélvele ese dinero al cliente.` : ''} La venta queda guardada como anulada y no se puede reactivar.`, () => {
+          const cur = state.orders.find(x => x.id === o.id);
+          if (!cur || isVoidSale(cur)) return;
+          Object.assign(cur, { status: 'Anulada', voidedAt: todayISO() });
+          saveToStorageImmediate(false, cur);
+          cajaOrderStatus(cur).list.forEach(m => cajaVoidMove(m.id));
+          invRefreshViews();
+          adminRefreshIfVisible();
+          renderAll();
+          showToast(`${cur.orderNumber} anulada.`, 'info');
+        });
+      }
+      function msAction(act, d, o, el) {
+        const dr = msDraft(), row = (id) => dr.lines.find(l => l.id === id);
+        const lineId = el.closest('[data-ms-line]')?.dataset.msLine;
+        switch (act) {
+          case 'open': msShowSale(d.id); break;
+          case 'close': msCloseSale(); break;
+          case 'doc': msCloseSale(); openDocumentPreviewModal('sale', o); break;
+          case 'charge': msCloseSale(); v2Charge(o); break;
+          case 'void': msVoid(o); break;
+          case 'range': msUI.range = d.r; msUI.limit = 40; msRenderList(); break;
+          case 'more': msUI.limit += 40; msRenderRows(); break;
+          case 'save': msSave(); break;
+          case 'pay': dr.method = d.m; msRender(true); document.querySelector(d.m === 'efectivo' ? '#ms_cash' : d.m === 'pendiente' && !String(dr.name).trim() ? '#ms_name' : `.ms-pay [data-m="${d.m}"]`)?.focus(); break;
+          case 'free': dr.lines.push({ id: invNewId('l'), invCode: '', name: '', qty: 1, price: 0, cost: 0 }); msRender(true); [...document.querySelectorAll('[data-ms="l-name"]')].pop()?.focus(); break;
+          case 'del': dr.lines = dr.lines.filter(l => l.id !== lineId); msRender(true); break;
+          case 'qty': { const l = row(lineId); if (!l) break; l.qty = Math.max(1, Math.round((l.qty + Number(d.n)) * 100) / 100); document.querySelector(`[data-ms-line="${l.id}"] [data-ms="l-qty"]`).value = String(l.qty).replace('.', ','); msSync(); break; }
+          case 'clear': openConfirmModal('Vaciar la venta', 'Se quitan los artículos y los datos escritos. Aún no se ha registrado nada.', () => { msUI.draft = null; msRender(true); }); break;
+        }
+      }
+      function msReceiptConfig(o) {
+        const st = cajaOrderStatus(o), phone = cleanPhoneCO(o.client?.phone), name = String(o.client?.name || '').trim();
+        const msg = [`Hola${name ? ' ' + name.split(' ')[0] : ''}, gracias por tu compra en ${SHOP_INFO.name}.`, '', `*Recibo ${o.orderNumber}* · ${formatDateES(o.dateIn)}`,
+          ...o.quote.parts.map(p => `• ${invFmtQty(parseNum(p.qty))} × ${p.description}: ${formatCOP(p.qty * p.unitSale)}`), `*Total: ${formatCOP(st.total)}* (IVA incluido)`, ...(st.pending >= 1 ? [`Saldo pendiente: ${formatCOP(st.pending)}`] : [])].join('\n');
+        return { type: 'sale', orderId: o.id, title: `Recibo de venta · ${o.orderNumber}`, filename: `Recibo_TuMecanico_${safeFileToken(o.orderNumber, 'VM')}.pdf`, html: msReceiptHTML(o, st),
+          whatsappUrl: `https://wa.me/${phone || ''}?text=${encodeURIComponent(msg)}`, whatsappText: msg, whatsappLabel: 'Enviar recibo', hideWhatsApp: isVoidSale(o), enableNativeShare: !isVoidSale(o) };
+      }
+      function msReceiptHTML(o, st) {
+        const f = computeOrderFinancials(o), c = o.client || {}, lbl = 'color:#64748B; display:block; font-size:10px; font-weight:700; margin-bottom:3px;';
+        const line = (v) => v ? `<div style="color:#475569;">${escapeHTML(v)}</div>` : '';
+        const tot = (l, v, big) => `<div style="display:flex; justify-content:space-between; gap:16px; padding:4px 0; ${big ? 'border-top:2px solid #13294B; margin-top:4px; padding-top:9px; font-family:Montserrat,sans-serif; font-weight:800; font-size:16px; color:#13294B;' : 'font-size:12px;'}"><span>${l}</span><span style="white-space:nowrap;">${v}</span></div>`;
+        return `
+          <div style="width:794px; background:#FFFFFF; color:#2B2D42; font-family:'Inter',Arial,sans-serif; box-sizing:border-box;">
+            <div class="pdf-avoid-break" style="background:#13294B; border-bottom:6px solid #EB3C7D; padding:22px 32px; color:#FFFFFF; display:flex; justify-content:space-between; align-items:center;">
+              <div>${getLogoSVG('dark', 210, 48)}<div style="font-size:11px; color:#CBD5E1; margin-top:4px;">${SHOP_INFO.address} · WhatsApp ${SHOP_INFO.whatsappDisplay}</div></div>
+              <div style="text-align:right;"><div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:17px; color:#FF8DB8;">RECIBO DE VENTA</div>
+                <div style="font-family:'Montserrat',sans-serif; font-weight:800; font-size:20px; margin-top:2px;">${escapeHTML(o.orderNumber)}</div><div style="font-size:11.5px; color:#CBD5E1; margin-top:2px;">${formatDateES(o.dateIn)}</div></div>
+            </div>
+            <div style="padding:24px 32px; display:flex; flex-direction:column; gap:18px;">
+              ${isVoidSale(o) ? `<div style="background:#FDECEC; border:2px solid #B91C1C; color:#B91C1C; border-radius:10px; padding:10px 14px; text-align:center; font-weight:800; font-size:14px;">ANULADA EL ${formatDateES(o.voidedAt)}</div>` : ''}
+              <div class="pdf-avoid-break" style="display:grid; grid-template-columns:1fr 1fr; gap:14px; font-size:12px; line-height:1.5;">
+                <div style="background:#F4F6F9; border:1px solid #E9ECEF; padding:14px 16px; border-radius:12px;"><span style="${lbl}">CLIENTE</span><strong style="color:#13294B; font-size:14px;">${escapeHTML(saleClientText(o))}</strong>${line(c.docId && `CC/NIT ${c.docId}`)}${line(c.phone && `Tel. ${c.phone}`)}${line(c.email)}${line(c.address)}</div>
+                <div style="background:#F4F6F9; border:1px solid #E9ECEF; padding:14px 16px; border-radius:12px;"><span style="${lbl}">PAGO</span>${st.list.map(m => `<div><strong style="color:#13294B;">${escapeHTML(CAJA_IN_METHODS[m.method]?.short || m.method)}</strong> · ${formatCOP(m.amount)}${m.ref ? ` · ${escapeHTML(m.ref)}` : ''}</div>`).join('') || '<div>Sin pagos registrados</div>'}${line(o.attendedBy && `Atendió ${o.attendedBy}`)}</div>
+              </div>
+              <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                <thead><tr class="pdf-avoid-break" style="background:#13294B; color:#FFFFFF; font-family:'Montserrat',sans-serif; font-size:10px; text-transform:uppercase;"><th style="padding:9px 8px; text-align:left;">Artículo</th><th style="padding:9px 6px; text-align:center; width:60px;">Cant.</th><th style="padding:9px 8px; text-align:right; width:120px;">Precio</th><th style="padding:9px 8px; text-align:right; width:120px;">Total</th></tr></thead>
+                <tbody>${f.activeParts.map((p, i) => `<tr class="pdf-avoid-break" style="background:${i % 2 ? '#F8FAFC' : '#FFFFFF'}; border-bottom:1px solid #E9ECEF;"><td style="padding:9px 8px; font-weight:600;">${escapeHTML(p.description)}</td><td style="padding:9px 6px; text-align:center; font-weight:700; color:#13294B;">${escapeHTML(invFmtQty(p.qty))}</td><td style="padding:9px 8px; text-align:right; white-space:nowrap;">${formatCOP(p.unitSale)}</td><td style="padding:9px 8px; text-align:right; white-space:nowrap; font-weight:700; color:#13294B;">${formatCOP(p.rowTotalSale)}</td></tr>`).join('')}</tbody>
+              </table>
+              <div class="pdf-avoid-break" style="align-self:flex-end; width:300px;">${tot('Subtotal sin IVA', formatCOP(f.subtotalGeneralBeforeIva))}${tot('IVA 19%', formatCOP(f.ivaAmount))}${tot('Total', formatCOP(st.total), true)}${!isVoidSale(o) && st.pending >= 1 ? tot('Saldo pendiente', formatCOP(st.pending)) : ''}</div>
+              <div class="pdf-avoid-break" style="font-size:11px; color:#64748B; border-top:1px solid #E9ECEF; padding-top:12px;">Gracias por tu compra. Este recibo no reemplaza la factura electrónica.</div>
+            </div>
+          </div>`;
+      }
+
       /* ---------- Acciones ---------- */
       function v2HandleAction(el, e) {
         const d = el.dataset;
         const target = d.id ? state.orders.find(o => o.id === d.id) : getActiveOrder();
+        if (d.v2.startsWith('ms-')) { msAction(d.v2.slice(3), d, target, el); return; }
         switch (d.v2) {
           case 'nueva': handleCreateNewOrder(); break;
           case 'cobro': v2Charge(v2.base === 'orden' && target && isQuoteApproved(target) && v2Pay(target).pending >= 1 ? target : null); break;
@@ -14667,7 +15037,7 @@ notify pgrst, 'reload schema';`;
             if (!c) break;
             if (d.v2 === 'quote-for') { v2NewQuoteFrom(c.vehicles[+d.i].src); break; }
             const veh = c.vehicles[0]?.v || {};
-            v2Wa({ client: c }, c.contact ? `Hola ${c.name.split(' ')[0]}, te saludamos de ${SHOP_INFO.name}. Tu ${veh.brandLine || 'vehículo'} nos visitó por última vez el ${formatDateES(c.last)} y ya es buen momento para su revisión. ¿Te agendamos esta semana?` : `Hola ${c.name.split(' ')[0]}, te escribimos de ${SHOP_INFO.name}. `);
+            v2Wa({ client: c }, c.contact ? `Hola ${c.name.split(' ')[0]}, te saludamos de ${SHOP_INFO.name}. Tu ${veh.brandLine || 'vehículo'} nos visitó por última vez el ${formatDateES(c.lastSvc)} y ya es buen momento para su revisión. ¿Te agendamos esta semana?` : `Hola ${c.name.split(' ')[0]}, te escribimos de ${SHOP_INFO.name}. `);
             break;
           }
           case 'wa-client': v2Wa(target, `Hola ${v2Name(target).split(' ')[0]}, te escribimos de ${SHOP_INFO.name} sobre tu ${target.vehicle?.brandLine || 'vehículo'}. `); break;
@@ -14679,7 +15049,7 @@ notify pgrst, 'reload schema';`;
             v2.menu = false;
             openConfirmModal(`Eliminar ${target.orderNumber}`, 'Se eliminará para siempre la orden con su cotización, requisición y reporte técnico.', () => {
               state.orders = state.orders.filter(o => o.id !== target.id);
-              state.activeOrderId = state.orders[0]?.id || null;
+              state.activeOrderId = firstOrderId();
               saveToStorageImmediate(true);
               deleteOrderFromCloud(target);
               v2Go('ordenes');
@@ -14723,11 +15093,13 @@ notify pgrst, 'reload schema';`;
         });
         document.addEventListener('input', (e) => {
           if (e.target.id === 'v2OrdQ') { v2.q = e.target.value; v2RenderOrdersResults(); }
+          if (e.target.dataset?.ms !== undefined) msInput(e.target);
           if (e.target.id === 'v2CliQ') { v2.cli.q = e.target.value; v2RenderClientList(); }
         });
         document.addEventListener('change', (e) => {
           if (e.target.matches?.('[data-v2-quick-labor]') && e.target.value) v2QuickLabor(getActiveOrder(), +e.target.value);
           const ck = e.target.dataset || {};
+          if (ck.ms !== undefined) { msInput(e.target); if (ck.ms === 'name' || ck.ms === 'docId') msFillClient(ck.ms); }
           if (ck.poSel === undefined && ck.poAll === undefined) return;
           const o = getActiveOrder();
           (ck.poAll !== undefined ? poEligible(o).map(it => it.id) : [ck.poSel]).forEach(id => { if (e.target.checked) poUI.sel.add(id); else poUI.sel.delete(id); });
@@ -14876,10 +15248,25 @@ notify pgrst, 'reload schema';`;
           { type: 'egreso', method: 'efectivo', amount: 48000, date: day(1), category: 'otros', payee: 'Papelería', concept: 'Papelería y aseo' },
           { type: 'egreso', method: 'credito', amount: 640000, date: day(34), category: 'inventario', supplierNit: SUP.frenos[0], payee: SUP.frenos[1], concept: 'Pastillas para bodega', doc: 'FV-318', dueDate: day(4) },
           { type: 'egreso', method: 'socio', partner: 'Socio A', amount: 120000, date: day(8), category: 'herramienta', payee: 'Ferretería', concept: 'Juego de copas' });
+        moves.push(
+          { type: 'ingreso', method: 'link', amount: 144000, date: day(3), orderId: 'demo_vm_2', orderLabel: `VM-${yr}-0002`, concept: 'Venta de mostrador' },
+          { type: 'ingreso', method: 'transferencia', amount: 83000, date: day(1), orderId: 'demo_vm_3', orderLabel: `VM-${yr}-0003`, concept: 'Venta de mostrador' },
+          { type: 'ingreso', method: 'efectivo', amount: 74000, date: day(0), orderId: 'demo_vm_4', orderLabel: `VM-${yr}-0004`, concept: 'Venta de mostrador' });
         localStorage.setItem(CAJA_KEY, JSON.stringify({ moves: moves.map((m, i) => ({ id: 'demo_caja_' + i, createdAt: (m.date || day(40)) + 'T10:00:00Z', ...m })) }));
         localStorage.setItem(ADMIN_COSTS_KEY, JSON.stringify({ tecnico1: 450000, tecnico2: 400000, arriendo: 450000, servicios: 150000, asistente: 200000, otros: 50000 }));
         localStorage.setItem(ADMIN_GOALS_KEY, JSON.stringify({ parts: 2600000, labor: 1200000, margin: 25 }));
         orders.sort((a, b) => b.dateIn.localeCompare(a.dateIn));
+        // Ventas de mostrador: [hace días, artículos, medio de pago, cliente]
+        [[6, [[1, 'TMS0010']], '', 11], [3, [[4, 'TMS0002']], 'link', 3], [1, [[1, 'TMS0016'], [2, 'TMS0009']], 'transferencia'], [0, [[2, 'TMS0013'], [1, 'TMS0015']], 'efectivo']].forEach(([ago, items, , who], i) => {
+          const o = createDefaultOrder(`VM-${yr}-${String(i + 1).padStart(4, '0')}`), c = C[who];
+          Object.assign(o, { id: 'demo_vm_' + (i + 1), kind: 'mostrador', dateIn: day(ago), approvedAt: day(ago), closedAt: day(ago), status: 'Entregada', updatedAt: new Date().toISOString() });
+          if (c) o.client = { name: c[0], docId: c[1], phone: `300 555 01${10 + who}`, email: '', address: '' };
+          o.quote.labor = [];
+          o.quote.parts = items.map(([q, code], k) => { const it = invOf(code); return { ...createEmptyPartRow(0), id: 'vm_' + (k + 1), qty: q, description: it[1], invCode: code, unitCost: it[4], unitSale: it[5] }; });
+          o.requisition.date = day(ago);
+          o.requisition.items = items.map(([q, code], k) => { const it = invOf(code); return { id: 'vm_' + (k + 1), description: it[1], brandRef: '', qty: q, source: it[3] ? 'consignacion' : 'inventario', invCode: code, invUnitCost: it[4], supplier: '', supplierNit: '', invoiceNumber: '', status: 'Recibido en Taller', cost: q * it[4] }; });
+          orders.push(o);
+        });
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ orders, activeOrderId: orders[0].id }));
       }
       function v2DemoInit() {
